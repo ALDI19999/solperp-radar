@@ -1,5 +1,21 @@
 # BUILD-LOG — SolPerp Radar (Solana Perps hackathon)
 
+## v3 (POLES P0/P1/P2) — LIVE 6 Des 2026 ~19:5x WIB, audit 99,5/100
+
+Competitor-dissection polish, 9 small commits (`8f1c71f`…`623c17c`), each
+verified on the live deployment (all 5 API routes 200 on repeated fresh
+loads): Liquid State last-good fallback with explicit stale timestamps
+(liquidations panel + alert leg can no longer die with the feed);
+heatmap degrades to last good OI/spot with age labels; funding claim
+straightened to exactly "OKX + Liquid State cross-check"; README gains a
+"Verify it yourself" block (program + account addresses, Drift frozen
+slot 410,366,402 / $83.95, 0.07% oracle cross-check) and a
+claims→evidence→status table; Velocity decode + liquidation math
+extracted to `lib/` with **11/11 unit tests** (`npm test`); implied
+funding APR estimate from the on-chain premium (labelled estimate);
+shareable calculator (state in URL + copy risk summary); mobile pass at
+390px (no page overflow, denser tables).
+
 ## v2 (POLES) — LIVE 6 Des 2026 ~16:40 WIB, audit 98/100 → SIAP SUBMIT
 
 Commit `d036e11` (main), deployment Vercel `dpl_9BkfDJEBSmbqKifB3wpFw2KNJnaY`
