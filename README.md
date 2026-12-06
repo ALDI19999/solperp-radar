@@ -46,9 +46,11 @@ only in its frozen on-chain state.
 - **Position risk calculator**: side, entry, leverage (1–50×), size →
   exact isolated-margin liquidation price, margin required, distance to
   liquidation, health gauge, P&L at ±5%. Formulas shown in the panel.
-- **Funding by venue**: OKX public REST funding + OI for SOL/BTC/ETH,
-  cross-checked with the Liquid State free agent API, which also supplies
-  24h liquidations.
+- **Funding — OKX + Liquid State cross-check**: OKX public REST funding
+  + OI for SOL/BTC/ETH, cross-checked against the independent Liquid
+  State free agent API, which also supplies 24h liquidations. Those are
+  the only two funding sources; both are named wherever their numbers
+  appear (no unlabelled "multi-venue" claim).
 - **Chain health**: slot, TPS, epoch progress from the public mainnet RPC.
 
 Read-only by design: no wallet connection, no keys, no signatures, no

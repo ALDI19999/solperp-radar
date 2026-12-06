@@ -476,7 +476,7 @@ export default function Home() {
             return (
               <>
                 <div className="big-num">{fmtCompact(liq.totalUsd)}</div>
-                <div className="price-sub">total liquidated, all tracked venues, 24h</div>
+                <div className="price-sub">total liquidated across the venues Liquid State tracks, 24h</div>
                 <div className="kv" style={{ marginTop: 8 }}>
                   <span>Longs liquidated</span>
                   <b>{liq.longPct != null ? `${liq.longPct}%` : "—"}</b>
@@ -945,7 +945,8 @@ export default function Home() {
 
       <div className="card">
         <h2>
-          Funding rates by venue <span className="sub">OKX public API</span>
+          Funding rates by venue{" "}
+          <span className="sub">OKX + Liquid State cross-check</span>
         </h2>
         <p className="note">
           What longs pay shorts (positive) or shorts pay longs (negative), per
@@ -1013,8 +1014,10 @@ export default function Home() {
           </table>
         </div>
         <div className="src">
-          Source: OKX public REST + Liquid State free agent API. Funding APR
-          = 8h rate × 1,095, no compounding.
+          Source: OKX public REST, cross-checked against the independent
+          Liquid State free agent API — those are the only two funding
+          sources, and both are named wherever their numbers appear.
+          Funding APR = 8h rate × 1,095, no compounding.
         </div>
       </div>
 
