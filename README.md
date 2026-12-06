@@ -11,15 +11,33 @@ hackathon (1–8 Dec 2026).
 
 Perp traders on Solana lose money to liquidations they never see coming.
 Existing liquidation maps (Kingfisher, Coinglass) are paywalled or
-CEX-only; nothing free shows **Solana-native** perp risk — Drift's
-on-chain markets, Pyth oracle price, and funding — in one read-only view.
+CEX-only; nothing free shows **Solana-native** perp risk — the on-chain
+markets of Velocity (Drift's successor), its recorded oracle prices, and
+funding pressure — in one read-only view. This dashboard even caught a
+venue-level event most traders missed: Drift itself pausing, visible
+only in its frozen on-chain state.
 
 ## What it does
 
-- **Live SOL price** from the Pyth oracle (the same feed Drift uses) +
-  24h change/volume from CoinGecko, with a session sparkline.
-- **Perp markets, live**: SOL/BTC/ETH-PERP mark price, funding rate (per
-  8h + APR) and open interest from the OKX public API.
+- **Live SOL price** from CoinGecko (Pyth Hermes is best-effort — it
+  currently answers 401) + 24h change/volume, with a session sparkline,
+  cross-checked against the oracle value recorded on-chain (next bullet).
+- **On-chain perps — Velocity, decoded live from Solana itself**:
+  SOL/BTC/ETH/HYPE/ZEC-PERP oracle price, mark/bid/ask TWAPs, funding
+  premium (mark vs oracle TWAP), open interest long/short, user counts
+  and the market's own margin parameters (initial/maintenance margin,
+  max leverage) — read directly from the venue's PerpMarket program
+  accounts via public RPC and decoded from raw bytes. No venue API in
+  between. Velocity is the live successor of Drift Protocol v2 (see the
+  venue-health note in the panel: legacy Drift paused in Apr 2026 and
+  its on-chain state is frozen — the radar shows that too, labelled as
+  frozen, never as live data).
+- **Risk alert strip**: fires only when an explicit threshold breaks —
+  on-chain mark premium ±0.10%, 24h liquidations $1.0M / $5.0M, a
+  modelled liquidation cluster ≥ $250K within ±3% of spot, or on-chain
+  AMM state older than ~5 minutes.
+- **Perp markets, live (CEX reference)**: SOL/BTC/ETH-PERP mark price,
+  funding rate (per 8h + APR) and open interest from the OKX public API.
 - **Liquidation heatmap (model)**: estimated long/short liquidation
   pressure in 0.5% price bands ±10% around spot, from SOL-PERP open
   interest (OKX) and an explicit leverage mix. Labelled as a model — no
@@ -46,30 +64,42 @@ touches a rate limit directly:
 
 | Route | Source |
 |---|---|
-| `/api/price` | Pyth Hermes + CoinGecko public API |
-| `/api/drift` | OKX public REST (ticker, funding-rate, open-interest) |
+| `/api/price` | Pyth Hermes (best-effort) + CoinGecko public API + OKX ticker fallback |
+| `/api/onchain` | **Solana mainnet RPC — Velocity + legacy Drift PerpMarket accounts, decoded from raw bytes** |
+| `/api/drift` | OKX public REST (ticker, funding-rate, open-interest) — CEX reference |
 | `/api/venues` | OKX public REST + Liquid State free agent API |
 | `/api/chain` | Solana public mainnet RPC |
 
-### On-chain Drift read (next step, 7 Dec polish)
+### On-chain decode — how it works, and the Drift → Velocity finding
 
-The v1 markets panel uses OKX because the on-chain Drift path hit a real
-blocker, documented honestly here instead of faked:
+The on-chain panel exists because of what the account bytes themselves
+say:
 
-- The installed `@drift-labs/sdk` (2.163.0-beta.13) ships an IDL **newer
-  than the deployed Drift program**: the PerpMarket account on mainnet is
-  1216 bytes, the IDL computes 1240; the market name sits at offset 1000,
-  not 1016. The bundled Anchor coder fails decoding (`Union.decode`,
-  `Cannot read properties of null`) and `subscribe()` crashes the same
-  way, so no SDK decode path works against the live program.
-- The Drift public API (`mainnet-beta.api.drift.trade`) is unreachable
-  from this build environment, as are Jupiter, Hyperliquid, Binance and
-  Bybit — only Solana RPC, Pyth Hermes, CoinGecko, OKX and Liquid State
-  are reachable here, so v1 is built strictly on verified sources.
-- Next step: fetch the **deployed** program's IDL (or derive the true
-  layout empirically from raw account bytes — the raw account fetch
-  already works) and decode PerpMarket accounts manually, then add the
-  on-chain Drift panel alongside OKX.
+- **Drift Protocol v2 is paused.** Its SOL-PERP PerpMarket account
+  (1216 bytes) decodes cleanly with the program's *deployed* IDL
+  (v2.150.0, fetched from the program's on-chain Anchor IDL account —
+  the published SDK's IDL v2.163 computes 1240 bytes and its Anchor
+  coder fails against the live program, which is why the naive SDK path
+  "doesn't work"). The decoded state is **frozen**: the AMM last updated
+  at slot 410,366,402 (Apr 2026), with a last recorded SOL oracle of
+  $83.95. Drift paused in Apr 2026 and trading migrated to its successor
+  — so the radar shows Drift only as a labelled frozen venue-health
+  signal, never as live data.
+- **Velocity is the live venue.** Velocity (program
+  `vELoC1audYbSYVRXn1vPaV8Axoa9oU6BYmNGZZBDZ1P`) is Drift's successor.
+  Its PerpMarket accounts (SOL/BTC/ETH/HYPE/ZEC-PERP) are decoded from
+  raw bytes using offsets computed from the deployed program's IDL
+  (Velocity SDK IDL v2.169.0): the computed layout totals exactly
+  1560 bytes = the live account size, and the embedded market-name
+  offset (424) matches the raw bytes. The route sanity-checks every
+  market at runtime (account length, embedded name, market index) and
+  reports a failed market as an error instead of inventing numbers.
+  Decoded values were verified live on 6 Dec 2026: SOL oracle $58.84–
+  $58.89 vs CoinGecko $58.93, AMM state only ~10 slots old.
+- The Drift/Velocity public REST APIs are unreachable from this build
+  environment (as are Jupiter, Hyperliquid, Binance and Bybit) — the
+  RPC decode path is not a workaround, it is the most direct source
+  there is: the program's own accounts.
 
 ## Run locally
 
@@ -92,4 +122,6 @@ needed — everything is read-only mainnet data.
 
 ## Status
 
-Built 6 Dec 2026, during the hackathon window. Free tier only — $0 spent.
+Built 6 Dec 2026, during the hackathon window; on-chain Velocity panel,
+risk alert strip and 60-second guide added the same day. Free tier only
+— $0 spent.

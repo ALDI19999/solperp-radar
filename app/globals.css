@@ -106,6 +106,17 @@ td.num, th.num { text-align: right; }
 .kv b { font-variant-numeric: tabular-nums; }
 
 .err { color: var(--amber); font-size: 13px; }
+
+.alerts { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.alert {
+  display: block; font-size: 13.5px; padding: 10px 14px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--panel);
+}
+.alert.green { color: var(--accent-2); border-color: #1d4d33; }
+.alert.amber { color: #fbbf24; border-color: #5a4310; background: #1a1408; }
+.alert.red { color: #fca5a5; border-color: #7f1d1d; background: #1c0a0a; }
+.card.guide { font-size: 14px; color: var(--muted); }
+.card.guide b { color: var(--text); }
 .ok-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-right: 6px; }
 footer { margin-top: 26px; color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--border); padding-top: 14px; }
 footer p { margin: 4px 0; }

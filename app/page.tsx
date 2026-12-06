@@ -106,6 +106,7 @@ export default function Home() {
   const [price, setPrice] = useState<AnyRec | null>(null);
   const [chain, setChain] = useState<AnyRec | null>(null);
   const [drift, setDrift] = useState<AnyRec | null>(null);
+  const [onchain, setOnchain] = useState<AnyRec | null>(null);
   const [venues, setVenues] = useState<AnyRec | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [history, setHistory] = useState<number[]>([]);
@@ -142,6 +143,11 @@ export default function Home() {
       setDrift(await get("/api/drift"));
     } catch (e) {
       errs.push(`drift: ${String(e)}`);
+    }
+    try {
+      setOnchain(await get("/api/onchain"));
+    } catch (e) {
+      errs.push(`onchain: ${String(e)}`);
     }
     try {
       setVenues(await get("/api/venues"));
@@ -240,6 +246,55 @@ export default function Home() {
   const lsAssets = (venues?.liquidState?.assets ?? []) as AnyRec[];
   const okx = (venues?.okx ?? []) as AnyRec[];
 
+  // ---- on-chain (Velocity) derived state + risk alerts ------------------
+  const velMarkets = (onchain?.velocity?.markets ?? []) as AnyRec[];
+  const velSol = velMarkets.find((m) => m.name === "SOL-PERP") ?? null;
+  const alerts: { level: "red" | "amber" | "green"; text: string }[] = [];
+  if (
+    velSol?.fundingPremiumPct != null &&
+    Math.abs(velSol.fundingPremiumPct) >= 0.1
+  ) {
+    alerts.push({
+      level: Math.abs(velSol.fundingPremiumPct) >= 0.25 ? "red" : "amber",
+      text: `On-chain SOL-PERP mark trades ${fmtPct(velSol.fundingPremiumPct)} vs its oracle (alert threshold ±0.10%) — ${
+        velSol.fundingPremiumPct > 0
+          ? "longs are crowded on Solana's own perps venue"
+          : "shorts are crowded on Solana's own perps venue"
+      }.`,
+    });
+  }
+  const nearBands = bands.filter(
+    (b) => Math.abs(b.toPct) <= 0.03 && b.usd != null
+  );
+  const topBand = [...nearBands].sort((a, b) => (b.usd ?? 0) - (a.usd ?? 0))[0];
+  if (topBand && (topBand.usd ?? 0) >= 250_000) {
+    alerts.push({
+      level: "amber",
+      text: `Largest modelled liquidation cluster within ±3% of spot: ~${fmtCompact(topBand.usd)} near ${fmtUsd(topBand.price, 2)} (heatmap model on OKX open interest, threshold $250K).`,
+    });
+  }
+  const liqTot = venues?.liquidState?.liquidations24h?.totalUsd as
+    | number
+    | null
+    | undefined;
+  if (liqTot != null && liqTot >= 5_000_000) {
+    alerts.push({
+      level: "red",
+      text: `24h liquidations are elevated: ${fmtCompact(liqTot)} across tracked venues (alert threshold $5.0M).`,
+    });
+  } else if (liqTot != null && liqTot >= 1_000_000) {
+    alerts.push({
+      level: "amber",
+      text: `24h liquidations ${fmtCompact(liqTot)} across tracked venues — above the $1.0M watch level.`,
+    });
+  }
+  if (velSol?.dataAgeSecApprox != null && velSol.dataAgeSecApprox > 300) {
+    alerts.push({
+      level: "amber",
+      text: `Velocity SOL-PERP AMM state is ~${Math.round(velSol.dataAgeSecApprox / 60)} min old on-chain — treat its values as stale.`,
+    });
+  }
+
   return (
     <div className="wrap">
       <header className="top">
@@ -268,6 +323,34 @@ export default function Home() {
           the last good data — nothing here is fabricated.
         </p>
       )}
+
+      <div className="alerts">
+        {alerts.length === 0 ? (
+          <span className="alert green">
+            No elevated risk signals right now. Alerts fire only when a
+            threshold breaks: on-chain mark premium ±0.10%, 24h liquidations
+            $1.0M / $5.0M, a modelled liquidation cluster ≥ $250K within ±3%
+            of spot, or on-chain AMM state older than ~5 minutes.
+          </span>
+        ) : (
+          alerts.map((a, i) => (
+            <span key={i} className={`alert ${a.level}`}>
+              {a.text}
+            </span>
+          ))
+        )}
+      </div>
+
+      <div className="card guide">
+        <b>New here? Use this page in 60 seconds:</b> ① Read the alert strip
+        above — it only speaks when a threshold breaks. ② Check the on-chain
+        panel: if the mark trades far above the oracle, longs are crowded on
+        Solana&apos;s own perps venue (and the reverse below it). ③ Before
+        opening a perp, run your size through the risk calculator below and
+        look at which heatmap band your liquidation price lands in.
+      </div>
+
+      <div style={{ height: 14 }} />
 
       <div className="grid cols-3">
         <div className="card">
@@ -309,9 +392,14 @@ export default function Home() {
           )}
           <div className="src">
             Source: {price?.priceSource ?? "—"} for the live price,
-            CoinGecko for 24h stats. Pyth Hermes (the oracle Drift uses) is
-            best-effort — it currently returns 401 from this environment.
-            Session price history only — refresh resets it.
+            CoinGecko for 24h stats. Pyth Hermes is best-effort — it
+            currently returns 401 from this environment — so the on-chain
+            panel below cross-checks this price against the oracle value
+            Velocity records on-chain
+            {velSol
+              ? ` (SOL-PERP oracle: ${fmtUsd(velSol.oraclePrice, 2)})`
+              : ""}
+            . Session price history only — refresh resets it.
           </div>
         </div>
 
@@ -387,13 +475,134 @@ export default function Home() {
 
       <div className="card">
         <h2>
+          On-chain perps — Velocity{" "}
+          <span className="sub">
+            Solana-native · decoded live from program accounts
+          </span>
+        </h2>
+        <p className="note">
+          This panel reads Velocity&apos;s PerpMarket accounts straight from
+          the Solana blockchain (public RPC, raw account bytes decoded with
+          the program&apos;s deployed IDL layout) — no venue API in between.
+          Velocity is the live successor of Drift Protocol v2. It is a young
+          venue, so open interest is still small; every number below is shown
+          exactly as recorded on-chain. Premium = mark TWAP vs oracle TWAP —
+          the funding driver: positive means longs pay, negative means
+          shorts pay.
+        </p>
+        {onchain?.error && (
+          <p className="err">On-chain feed error: {onchain.error}</p>
+        )}
+        <div style={{ overflowX: "auto" }}>
+          <table>
+            <thead>
+              <tr>
+                <th>Market</th>
+                <th className="num">Oracle (on-chain)</th>
+                <th className="num">Mark TWAP</th>
+                <th className="num">Bid / Ask TWAP</th>
+                <th className="num">Premium</th>
+                <th className="num">OI long</th>
+                <th className="num">OI short</th>
+                <th className="num">OI total</th>
+                <th className="num">Users</th>
+                <th className="num">Margin init / maint</th>
+                <th className="num">Max lev</th>
+              </tr>
+            </thead>
+            <tbody>
+              {velMarkets.map((m) =>
+                m.error ? (
+                  <tr key={m.marketIndex}>
+                    <td colSpan={11} style={{ color: "var(--muted)" }}>
+                      Market {m.marketIndex}: {m.error}
+                    </td>
+                  </tr>
+                ) : (
+                  <tr key={m.marketIndex}>
+                    <td>
+                      <b>{m.name}</b>
+                    </td>
+                    <td className="num">{fmtUsd(m.oraclePrice, 2)}</td>
+                    <td className="num">{fmtUsd(m.markPriceTwap, 2)}</td>
+                    <td className="num">
+                      {fmtUsd(m.bidPriceTwap, 2)} / {fmtUsd(m.askPriceTwap, 2)}
+                    </td>
+                    <td
+                      className="num"
+                      style={{
+                        color:
+                          (m.fundingPremiumPct ?? 0) >= 0
+                            ? "var(--green)"
+                            : "var(--red)",
+                      }}
+                    >
+                      {fmtPct(m.fundingPremiumPct)}
+                    </td>
+                    <td className="num">{fmtCompact(m.oiLongUsd)}</td>
+                    <td className="num">{fmtCompact(m.oiShortUsd)}</td>
+                    <td className="num">
+                      <b>{fmtCompact(m.oiTotalUsd)}</b>
+                    </td>
+                    <td className="num">{fmtNum(m.users, 0)}</td>
+                    <td className="num">
+                      {m.marginRatioInitialPct != null
+                        ? `${m.marginRatioInitialPct.toFixed(1)}% / ${m.marginRatioMaintenancePct.toFixed(1)}%`
+                        : "—"}
+                    </td>
+                    <td className="num">
+                      {m.maxLeverage != null ? `${m.maxLeverage}×` : "—"}
+                    </td>
+                  </tr>
+                )
+              )}
+              {velMarkets.length === 0 && (
+                <tr>
+                  <td colSpan={11} style={{ color: "var(--muted)" }}>
+                    Loading on-chain markets…
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="src">
+          Source: Solana mainnet RPC · Velocity program{" "}
+          {onchain?.velocity?.program ?? "vELoC1…BDZ1P"} · read at slot{" "}
+          {onchain?.slot != null ? fmtNum(onchain.slot, 0) : "—"}
+          {velSol
+            ? ` · SOL-PERP AMM state is ${velSol.dataAgeSlots} slots (~${velSol.dataAgeSecApprox}s) old`
+            : ""}{" "}
+          · fetched {timeOf(onchain?.fetchedAt)}. Margin ratios and max
+          leverage are the market&apos;s own on-chain parameters — a position
+          is liquidated once its margin ratio falls to the maintenance value.
+        </div>
+        {onchain?.driftLegacy && (
+          <p className="note" style={{ marginTop: 8 }}>
+            Venue health: legacy <b>Drift Protocol v2</b> is{" "}
+            <b>paused since Apr 2026</b> — its SOL-PERP AMM state has been
+            frozen at slot{" "}
+            {fmtNum(onchain.driftLegacy.lastUpdateSlot, 0)} with a last
+            recorded oracle of{" "}
+            {fmtUsd(onchain.driftLegacy.oraclePriceLastRecorded, 2)}. That is
+            a frozen historical record, not a live price; trading moved to
+            Velocity above.
+          </p>
+        )}
+      </div>
+
+      <div style={{ height: 14 }} />
+
+      <div className="card">
+        <h2>
           Perp markets — live{" "}
           <span className="sub">mark price, funding, open interest</span>
         </h2>
         <p className="note">
-          SOL/BTC/ETH perpetuals from the OKX public API — mark price,
-          funding rate and open interest, refreshed every 15 seconds. The
-          on-chain Drift read is coming in the polish round (see README).
+          CEX reference: SOL/BTC/ETH perpetuals from the OKX public API —
+          mark price, funding rate and open interest, refreshed every 15
+          seconds. For Solana-native on-chain state, see the Velocity panel
+          above.
         </p>
         {drift?.error && <p className="err">Drift feed error: {drift.error}</p>}
         <div style={{ overflowX: "auto" }}>
@@ -749,16 +958,22 @@ export default function Home() {
         <p>
           <b>Methodology.</b> Price: CoinGecko (live) with OKX ticker
           fallback; Pyth Hermes returns 401 from this environment, so it is
-          best-effort only. Perp markets: OKX public REST (ticker,
-          funding-rate, open-interest). Funding/OI cross-check + 24h
-          liquidations: Liquid State free API.
-          Liquidation heatmap: a transparent model (leverage mix + isolated
-          margin math, maintenance margin 0.5%) — labelled as a model because
-          no venue publishes true liquidation levels for free. Calculator:
-          exact isolated-margin formulas shown in the panel. On-chain Drift
-          market reads are the next build step (the Drift SDK&apos;s IDL is
-          newer than the deployed program, so the account decoder needs the
-          deployed IDL first — see README).
+          best-effort only, and the on-chain panel cross-checks the price
+          against the oracle Velocity records on-chain. On-chain perps:
+          Velocity PerpMarket accounts decoded directly from Solana RPC
+          (layout from the program&apos;s deployed IDL, v2.169.0; computed
+          account size 1560 bytes matches the live accounts exactly, and
+          every market is sanity-checked before display). Legacy Drift
+          Protocol v2 paused in Apr 2026 — its PerpMarket state (decoded
+          with the deployed Drift IDL v2.150.0) is frozen on-chain and is
+          shown only as a venue-health signal, never as live data. Perp
+          markets (CEX reference): OKX public REST (ticker, funding-rate,
+          open-interest). Funding/OI cross-check + 24h liquidations: Liquid
+          State free API. Liquidation heatmap: a transparent model
+          (leverage mix + isolated margin math, maintenance margin 0.5%) —
+          labelled as a model because no venue publishes true liquidation
+          levels for free. Calculator: exact isolated-margin formulas shown
+          in the panel.
         </p>
         <p>
           Information only — not financial advice. Data refreshes every 15
