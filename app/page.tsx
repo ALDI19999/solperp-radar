@@ -183,9 +183,29 @@ export default function Home() {
     )?.openInterestUsd ??
     null;
 
+  // Heatmap degradation path: if the price or OI feed drops mid-session,
+  // the model keeps rendering from the last good reading — explicitly
+  // labelled with its age — instead of going blank or half-empty.
+  const [lastOi, setLastOi] = useState<{ v: number; at: number } | null>(null);
+  const [lastSpot, setLastSpot] = useState<{ v: number; at: number } | null>(
+    null
+  );
+  useEffect(() => {
+    if (solOi != null) setLastOi({ v: solOi, at: Date.now() });
+  }, [solOi]);
+  useEffect(() => {
+    if (spot != null) setLastSpot({ v: spot, at: Date.now() });
+  }, [spot]);
+  const effSpot = spot ?? lastSpot?.v ?? null;
+  const effOi = solOi ?? lastOi?.v ?? null;
+  const spotStale = spot == null && lastSpot != null;
+  const oiStale = solOi == null && lastOi != null;
+  const ageMinOf = (at: number) =>
+    Math.max(1, Math.round((Date.now() - at) / 60_000));
+
   const bands = useMemo(
-    () => (spot ? heatmapBands(spot, solOi) : []),
-    [spot, solOi]
+    () => (effSpot ? heatmapBands(effSpot, effOi) : []),
+    [effSpot, effOi]
   );
   const maxShare = useMemo(
     () => Math.max(0.0001, ...bands.map((b) => b.share)),
@@ -270,7 +290,7 @@ export default function Home() {
   if (topBand && (topBand.usd ?? 0) >= 250_000) {
     alerts.push({
       level: "amber",
-      text: `Largest modelled liquidation cluster within ±3% of spot: ~${fmtCompact(topBand.usd)} near ${fmtUsd(topBand.price, 2)} (heatmap model on OKX open interest, threshold $250K).`,
+      text: `Largest modelled liquidation cluster within ±3% of spot: ~${fmtCompact(topBand.usd)} near ${fmtUsd(topBand.price, 2)} (heatmap model on OKX open interest, threshold $250K${oiStale ? `; OI is the last good reading, ~${ageMinOf(lastOi!.at)} min old` : ""}).`,
     });
   }
   const liqTot = venues?.liquidState?.liquidations24h?.totalUsd as
@@ -706,13 +726,37 @@ export default function Home() {
           </h2>
           <p className="note">
             Estimated liquidation pressure by price band, from OKX SOL-PERP
-            open interest ({solOi != null ? fmtCompact(solOi) : "OI unavailable"})
+            open interest ({effOi != null ? fmtCompact(effOi) : "OI unavailable"})
             and an explicit leverage mix (5× 20%, 10× 30%, 20× 30%, 40× 15%,
             100× 5%). This is a <b>model</b>, not exchange order-book data —
             no venue publishes real liquidation levels for free.
+            {oiStale && (
+              <>
+                {" "}
+                <b>
+                  OI feed interrupted — bands are modelled from the last
+                  good OI reading ({fmtCompact(lastOi!.v)},{" "}
+                  {new Date(lastOi!.at).toLocaleTimeString("en-GB")} UTC, ~
+                  {ageMinOf(lastOi!.at)} min old).
+                </b>
+              </>
+            )}
+            {spotStale && (
+              <>
+                {" "}
+                <b>
+                  Price feed interrupted — band prices use the last good
+                  spot ({fmtUsd(lastSpot!.v, 2)}, ~{ageMinOf(lastSpot!.at)}{" "}
+                  min old).
+                </b>
+              </>
+            )}
+            {effOi == null && (
+              <> Dollar values appear as soon as an OI reading lands.</>
+            )}
           </p>
-          {spot == null && <p className="err">Waiting for SOL price…</p>}
-          {spot != null && (
+          {effSpot == null && <p className="err">Waiting for SOL price…</p>}
+          {effSpot != null && (
             <div className="heat">
               <div>
                 <h3>
@@ -771,8 +815,10 @@ export default function Home() {
             </div>
           )}
           <div className="midline">
-            Current price {spot != null ? fmtUsd(spot, 2) : "—"} · bands are
-            0.5% wide · isolated margin, 0.5% maintenance margin assumed
+            Current price {effSpot != null ? fmtUsd(effSpot, 2) : "—"}
+            {spotStale ? " (last good)" : ""} · bands are 0.5% wide ·
+            isolated margin, 0.5% maintenance margin assumed
+            {oiStale ? ` · OI ~${ageMinOf(lastOi!.at)} min old` : ""}
           </div>
         </div>
 
