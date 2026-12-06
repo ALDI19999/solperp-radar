@@ -470,7 +470,11 @@ export default function Home() {
           venue, so open interest is still small; every number below is shown
           exactly as recorded on-chain. Premium = mark TWAP vs oracle TWAP —
           the funding driver: positive means longs pay, negative means
-          shorts pay.
+          shorts pay. The “implied funding APR” column is an <b>estimate</b>
+          derived from that premium with the Drift-family estimator (hourly
+          rate ≈ premium / 24, so APR ≈ premium × 365) — the venue&apos;s
+          own recorded funding rate is not decoded here, so treat the column
+          as an estimate, never a venue quote.
         </p>
         {onchain?.error && (
           <p className="err">On-chain feed error: {onchain.error}</p>
@@ -484,6 +488,7 @@ export default function Home() {
                 <th className="num">Mark TWAP</th>
                 <th className="num">Bid / Ask TWAP</th>
                 <th className="num">Premium</th>
+                <th className="num">Implied funding APR (est.)</th>
                 <th className="num">OI long</th>
                 <th className="num">OI short</th>
                 <th className="num">OI total</th>
@@ -496,7 +501,7 @@ export default function Home() {
               {velMarkets.map((m) =>
                 m.error ? (
                   <tr key={m.marketIndex}>
-                    <td colSpan={11} style={{ color: "var(--muted)" }}>
+                    <td colSpan={12} style={{ color: "var(--muted)" }}>
                       Market {m.marketIndex}: {m.error}
                     </td>
                   </tr>
@@ -521,6 +526,19 @@ export default function Home() {
                     >
                       {fmtPct(m.fundingPremiumPct)}
                     </td>
+                    <td
+                      className="num"
+                      style={{
+                        color:
+                          (m.fundingPremiumPct ?? 0) >= 0
+                            ? "var(--green)"
+                            : "var(--red)",
+                      }}
+                    >
+                      {m.fundingPremiumPct != null
+                        ? fmtPct(m.fundingPremiumPct * 365, 1)
+                        : "—"}
+                    </td>
                     <td className="num">{fmtCompact(m.oiLongUsd)}</td>
                     <td className="num">{fmtCompact(m.oiShortUsd)}</td>
                     <td className="num">
@@ -540,7 +558,7 @@ export default function Home() {
               )}
               {velMarkets.length === 0 && (
                 <tr>
-                  <td colSpan={11} style={{ color: "var(--muted)" }}>
+                  <td colSpan={12} style={{ color: "var(--muted)" }}>
                     Loading on-chain markets…
                   </td>
                 </tr>
@@ -974,7 +992,11 @@ export default function Home() {
           Velocity PerpMarket accounts decoded directly from Solana RPC
           (layout from the program&apos;s deployed IDL, v2.169.0; computed
           account size 1560 bytes matches the live accounts exactly, and
-          every market is sanity-checked before display). Legacy Drift
+          every market is sanity-checked before display). Implied funding
+          APR in that panel is an estimate derived from the on-chain
+          premium (hourly ≈ premium/24, APR ≈ premium × 365, the
+          Drift-family estimator) — it is not the venue&apos;s recorded
+          funding rate. Legacy Drift
           Protocol v2 paused in Apr 2026 — its PerpMarket state (decoded
           with the deployed Drift IDL v2.150.0) is frozen on-chain and is
           shown only as a venue-health signal, never as live data. Perp
