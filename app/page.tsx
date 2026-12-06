@@ -277,15 +277,22 @@ export default function Home() {
     | number
     | null
     | undefined;
+  const lsStale = venues?.liquidState?.stale === true;
+  const lsAgeMin = lsStale
+    ? Math.max(1, Math.round((venues?.liquidState?.ageSec ?? 0) / 60))
+    : 0;
+  const lsStaleSuffix = lsStale
+    ? ` Based on the last good Liquid State reading (~${lsAgeMin} min old) — the live feed is currently unavailable.`
+    : "";
   if (liqTot != null && liqTot >= 5_000_000) {
     alerts.push({
       level: "red",
-      text: `24h liquidations are elevated: ${fmtCompact(liqTot)} across tracked venues (alert threshold $5.0M).`,
+      text: `24h liquidations are elevated: ${fmtCompact(liqTot)} across tracked venues (alert threshold $5.0M).${lsStaleSuffix}`,
     });
   } else if (liqTot != null && liqTot >= 1_000_000) {
     alerts.push({
       level: "amber",
-      text: `24h liquidations ${fmtCompact(liqTot)} across tracked venues — above the $1.0M watch level.`,
+      text: `24h liquidations ${fmtCompact(liqTot)} across tracked venues — above the $1.0M watch level.${lsStaleSuffix}`,
     });
   }
   if (velSol?.dataAgeSecApprox != null && velSol.dataAgeSecApprox > 300) {
@@ -437,7 +444,15 @@ export default function Home() {
           </h2>
           {(() => {
             const liq = venues?.liquidState?.liquidations24h;
-            if (!liq) return <p className="note">Liquidation feed unavailable right now.</p>;
+            if (!liq)
+              return (
+                <p className="note">
+                  Liquidation feed unavailable right now, and no earlier
+                  reading is cached yet. This panel recovers on its own when
+                  the feed returns — nothing here is estimated in the
+                  meantime.
+                </p>
+              );
             return (
               <>
                 <div className="big-num">{fmtCompact(liq.totalUsd)}</div>
@@ -461,6 +476,14 @@ export default function Home() {
               </>
             );
           })()}
+          {venues?.liquidState?.stale && (
+            <p className="err" style={{ marginTop: 8 }}>
+              Live Liquid State feed is unavailable — showing its last good
+              reading from {timeOf(venues.liquidState.lastGoodAt)} UTC (~
+              {lsAgeMin} min old). These are the feed&apos;s own last real
+              values, never extrapolated.
+            </p>
+          )}
           <div className="src">
             Source: liquidstate.tech free agent API
             {venues?.liquidState?.asOf
