@@ -1,0 +1,87 @@
+# BUILD-LOG — SolPerp Radar (Solana Perps hackathon)
+
+## v1 — LIVE 6 Des 2026 ~15:20 WIB
+
+- **Repo (publik):** https://github.com/aldyferdiansyah3-lang/solperp-radar
+  commit `72cc31e` (branch `main`)
+- **Demo live:** https://solperp-radar.vercel.app
+  (alias: https://solperp-radar-acme-1160.vercel.app)
+  Vercel project `solperp-radar` (team ACME `acme-1160`), deployment
+  `dpl_8XKbZTc9MnZWBHBSNnPQjL9oSaMS`, state READY, production.
+- **Hackathon:** Perps and Prediction Markets, submissions close
+  **Rabu 9 Des 2026 04:00 WIB** (Tue 8 Dec 4:00pm ET). Boy terdaftar
+  sebagai ALDI FERDIANSYAH, participant #1,219, solo.
+
+## Yang jalan (terverifikasi live, 6 Des 2026 ~15:18 WIB)
+
+| Panel | Sumber | Angka live saat cek |
+|---|---|---|
+| SOL price | CoinGecko (+ OKX fallback) | $59.03, +2.38% 24h, vol $6.56B, mcap $35.0B |
+| Chain health | Solana public mainnet RPC | slot 478.111.487, TPS 1.220, epoch 1106 (73,96%) |
+| Perp markets | OKX public REST | SOL $59.54 / OI $150,4 jt; BTC $43.868 / OI $1,44 M; ETH $1.408 / OI $951,8 jt; funding SOL −6,45% APR |
+| Funding by venue | OKX + Liquid State | OKX SOL funding −0,0059%/8h; LS regime Neutral |
+| 24h liquidations | Liquid State free API | total $2.964.500, long 55%, top asset BTC |
+| Liquidation heatmap | Model (OI OKX + leverage mix eksplisit) | band 0,5% ±10% sekitar spot, long/short terpisah |
+| Risk calculator | Rumus isolated-margin eksak (mm 0,5%) | long/short, leverage 1–50×, liq price, margin, distance, health gauge, P&L ±5% |
+
+- Build lokal: `next build` sukses (Next 15.5.29 — di-upgrade dari 15.1.0
+  karena CVE-2025-66478), 4 API routes, First Load JS 108 kB.
+- Semua 4 endpoint diuji lokal (port 3100) DAN di URL live — semua 200
+  dengan angka nyata, bukan mock.
+- Auto-refresh 15 detik; feed gagal → tampil "last good data", tidak
+  ada angka fabrikasi.
+- Biaya: **$0**. Tanpa kunci API berbayar, tanpa kartu, tanpa wallet.
+
+## Yang belum jalan (jujur)
+
+1. **Panel on-chain Drift (ditunda ke poles 7 Des).** Akar masalah
+   terverifikasi: `@drift-labs/sdk` 2.163.0-beta.13 membawa IDL yang
+   LEBIH BARU dari program Drift yang ter-deploy di mainnet — akun
+   PerpMarket on-chain 1216 byte, IDL menghitung 1240; nama market ada
+   di offset 1000 bukan 1016; Anchor coder gagal (`Union.decode`,
+   `Cannot read properties of null`) dan `subscribe()` crash dengan
+   cara yang sama. Raw `getAccountInfo` via RPC publik BERHASIL
+   (akun SOL-PERP `8UJgxaiQx5nTrdDgph5FiahMmzduuLTLf5WmsPegYA6W`,
+   owner program Drift), tapi offset field terverifikasi belum cocok
+   (nilai "harga" mentah ~$83,9 jt vs harga pasar $59,26 — layout
+   ter-deploy beda dari IDL). Jalur poles: ambil IDL program
+   ter-deploy lalu decode manual dari raw bytes (skrip offset sudah
+   ada di catatan kerja), atau Drift API dari runtime Vercel.
+2. **Pyth Hermes 401.** Endpoint harga Pyth (`/v2/updates/price/latest`
+   dan v1 `latest_price_feeds`) mengembalikan HTTP 401 "unauthorized"
+   — dari VM maupun dari runtime Vercel (iad1). Harga live diambil
+   dari CoinGecko (primer) + OKX ticker (fallback); Pyth tetap
+   dicoba best-effort tiap request dan sumber aktual selalu dilaporkan.
+3. **Binance / Bybit / Jupiter / Hyperliquid / Drift API tidak
+   terjangkau dari lingkungan build ini** (000 / 451 geo-block /
+   403). Dashboard v1 sengaja hanya memakai sumber yang terverifikasi
+   bisa dijangkau: Solana RPC, CoinGecko, OKX, Liquid State.
+4. **Devnet SOL dompet agen = 0** (cek `getBalance` devnet alamat
+   `EieAQghw25nZYMqMq5SzA3e2BMZthro1U9cA6ayyFjx9` → 0 lamport).
+   Tidak menghambat apa pun: dashboard 100% read-only, tidak butuh
+   SOL untuk baca data.
+
+## Metodologi (yang diklaim di UI)
+
+- Funding APR = rate 8h × 1.095 (3×/hari × 365), tanpa compounding.
+- Liquidation long = entry·(1−1/L)/(1−mm); short =
+  entry·(1+1/L)/(1+mm); mm = 0,5%. Heatmap: leverage mix 5× 20%,
+  10× 30%, 20× 30%, 40× 15%, 100× 5%, disebar merata dari spot ke
+  jarak likuidasi tiap bucket — DILABELI sebagai model di UI.
+- OI OKX: field `oiUsd` dipakai (bukan `oiCcy` — `oiCcy` ternyata
+  jumlah kontrak/base, bukan USD; salah pakai = OI tampil 60× lebih
+  kecil; ketahuan saat cross-check dengan Liquid State).
+
+## Sisa menuju submit
+
+- [ ] Video demo ≤3 menit (rekam + unggah YouTube "mas aldie")
+- [ ] Submit via hackathons.solana.com (Submit Project) — repo + demo
+      + video; bisa diedit sampai submission close
+- [ ] Poles 7–8 Des: panel on-chain Drift (manual decode), rapikan
+      tampilan, freeze 8 Des ~21:00 WIB, submit final malam 8 Des
+- [ ] Cron cek hasil + klaim otomatis sesudah submit
+
+## Catatan waktu
+
+- Mulai build 6 Des 14:49 WIB (dimajukan Boy 14:48 WIB).
+- v1 live 6 Des ~15:20 WIB. Deadline submit 9 Des 04:00 WIB.

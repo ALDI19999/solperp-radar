@@ -4,7 +4,7 @@ Live liquidation, margin, funding-rate and open-interest monitor for Solana
 perpetuals. Built during the Solana **Perps and Prediction Markets**
 hackathon (1–8 Dec 2026).
 
-**Live demo:** (Vercel URL added after deploy)
+**Live demo:** https://solperp-radar.vercel.app
 **Hackathon:** https://hackathons.solana.com/hackathons/perps-and-prediction-markets
 
 ## The problem
