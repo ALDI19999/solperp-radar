@@ -1,5 +1,46 @@
 # BUILD-LOG — SolPerp Radar (Solana Perps hackathon)
 
+## v2 (POLES) — LIVE 6 Des 2026 ~16:40 WIB, audit 98/100 → SIAP SUBMIT
+
+Commit `d036e11` (main), deployment Vercel `dpl_9BkfDJEBSmbqKifB3wpFw2KNJnaY`
+READY (production). Semua 5 route 200 di URL live.
+
+**Gap Drift DITUTUP — dengan temuan yang lebih besar dari gap-nya:**
+- IDL ter-deploy Drift diambil dari akun IDL Anchor on-chain: **v2.150.0**
+  (SDK publik membawa v2.163 → layout 1240 byte vs akun 1216 byte; layout
+  dari IDL ter-deploy totalnya persis 1216 byte, name @1000 cocok).
+- Decode akun Drift SOL-PERP membuktikan: **Drift Protocol v2 PAUSED** —
+  AMM terakhir update di slot 410.366.402 (±Apr 2026), oracle terakhir
+  tercatat $83,95, status beku. Data Drift = data mati; menampilkannya
+  sebagai "live" akan jadi klaim palsu (kriteria gugur).
+- Penerus live-nya **Velocity** (program `vELoC1audYbSYVRXn1vPaV8Axoa9oU6BYmNGZZBDZ1P`,
+  fork Drift — bedah GitHub: velocity-exchange/velocity-v1 DRIFT-TO-VELOCITY.md
+  + IDL SDK v2.169.0 dari npm @velocity-exchange/sdk). Layout PerpMarket
+  dari IDL itu totalnya persis **1560 byte** = ukuran akun live; name @424.
+- Route baru `/api/onchain`: decode raw bytes PerpMarket Velocity
+  (SOL/BTC/ETH/HYPE/ZEC-PERP) langsung dari RPC publik — oracle, mark/bid/
+  ask TWAP, premium funding (mark vs oracle TWAP), OI long/short (base+USD),
+  users, margin ratio init/maint + max leverage on-chain, umur data per slot.
+  Sanity check runtime per market (panjang akun, nama, index) — gagal = error,
+  bukan angka tebakan. Verifikasi live dari runtime Vercel: SOL oracle
+  $58,893 vs CoinGecko $58,93 (selisih 0,07%); umur state AMM ±8–25 slot.
+- Panel Drift legacy tampil sebagai sinyal kesehatan venue berlabel BEKU.
+- Pyth Hermes tetap 401 (dua endpoint) → fallback CoinGecko mulus + label
+  jujur + cross-check oracle on-chain di kartu harga.
+- Strip alert risiko berambang eksplisit (premium ±0,10%; likuidasi 24j
+  $1jt/$5jt; klaster likuidasi model ≥$250rb dalam ±3%; state AMM >5 menit)
+  + kartu panduan "60 detik" untuk juri.
+- Video demo v2 direkam ulang (tour2.mjs + narasi Piper lokal):
+  `video/solperp-radar-demo-v2.mp4` (104 dtk, 8,6 MB) — frame panel
+  on-chain terverifikasi visual. Upload YouTube = langkah browser agen
+  induk; link submit memakai video v2 sesudah upload (fallback v1
+  https://youtu.be/OpQ9-Y_pCyY).
+
+**Skor audit v2 (rubrik ~/workspace/solana-perps/AUDIT-RUBRIK.md):**
+A on-chain 25/25 · B kelengkapan 20/20 · C nilai produk 19,5/20 ·
+D keandalan 15/15 · E kejujuran 10/10 · F paket 9/10 (video v2 siap,
+swap link YouTube menunggu upload) → **98/100 ≥ 95 → SUBMIT.**
+
 ## v1 — LIVE 6 Des 2026 ~15:20 WIB
 
 - **Repo (publik):** https://github.com/aldyferdiansyah3-lang/solperp-radar
