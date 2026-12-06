@@ -133,6 +133,24 @@ Every on-chain claim above can be re-checked against Solana itself:
   with a last recorded SOL oracle of **$83.95** — the on-chain proof that
   the protocol is paused, not a claim we ask you to take on faith.
 
+## Tests
+
+```bash
+npm test   # 11 unit tests, Node's built-in runner, no extra dependencies
+```
+
+**11/11 passing** (verified 6 Dec 2026). The suite covers the two places
+where a silent error would become a wrong number on a judge's screen:
+the Velocity PerpMarket decode offsets (`tests/velocity.test.ts` builds
+a synthetic 1560-byte account byte-by-byte at the IDL offsets — name,
+oracle/TWAP prices, funding premium, signed-i128 open interest, margin
+ratios, slot-age) and the liquidation math the calculator and heatmap
+actually call (`tests/liqmath.test.ts` — long/short liquidation prices,
+distance curves, leverage-mix distribution, band construction, and the
+null-OI path that must show shares without inventing dollar values).
+The production code and the tests import the same functions from
+`lib/velocity.ts` and `lib/liqmath.ts` — there is no test-only copy.
+
 ## Run locally
 
 ```bash
