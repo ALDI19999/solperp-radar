@@ -72,14 +72,33 @@
   jumlah kontrak/base, bukan USD; salah pakai = OI tampil 60× lebih
   kecil; ketahuan saat cross-check dengan Liquid State).
 
-## Sisa menuju submit
+## Video demo — SELESAI direkam 6 Des ~15:30 WIB
 
-- [ ] Video demo ≤3 menit (rekam + unggah YouTube "mas aldie")
-- [ ] Submit via hackathons.solana.com (Submit Project) — repo + demo
-      + video; bisa diedit sampai submission close
-- [ ] Poles 7–8 Des: panel on-chain Drift (manual decode), rapikan
-      tampilan, freeze 8 Des ~21:00 WIB, submit final malam 8 Des
-- [ ] Cron cek hasil + klaim otomatis sesudah submit
+- File: `~/workspace/solana-perps/video/solperp-radar-demo.mp4`
+  (94 detik, 6,1 MB, 1280×800, H.264 + narasi Inggris).
+- Direkam dengan Playwright (tour scripted di build lokal — Chromium
+  tidak bisa menembus egress proxy ke URL live, jadi rekaman memakai
+  server lokal yang kodenya identik dengan deploy).
+- Narasi: TTS Inggris (~94 detik), menjelaskan problem → harga live →
+  pasar perp → heatmap → kalkulator → funding/likuidasi.
+- Frame dicek visual: hero, heatmap, kalkulator (Short, $5.000, liq
+  $64,60), funding — semua terisi angka live yang benar.
+- Upload ke YouTube channel "mas aldie" (Unlisted) — DELEGASI BROWSER
+  6 Des ~15:35 WIB; URL video menyusul di log ini.
+- Thumbnail: `poster.png` (frame hero dashboard).
+
+## Keputusan submit (aturan baru Boy 6 Des 15:20 + 15:25 WIB)
+
+- Gerbang kelolosan NAIK 90 → **95–100**. Aturan 15 menit: submit
+  apa adanya (di bawah maksimal) HANYA bila sisa waktu ke deadline
+  < 15 menit.
+- v1 saat ini jujur dinilai **~85–90** (produk jalan penuh + data live
+  nyata, tapi panel on-chain Drift belum ada) → **BELUM SUBMIT**.
+- Jalur ke 95: poles 7 Des — panel on-chain Drift (decode manual dari
+  IDL ter-deploy / raw bytes; akun mentah sudah terbukti bisa dibaca),
+  rapikan copy, uji ulang. Freeze 8 Des ~21:00 WIB; submit final saat
+  gerbang 95 tercapai, atau di tembok deadline (<15 menit) dengan versi
+  terbaik + laporan jujur. Deadline: 9 Des 04:00 WIB.
 
 ## Catatan waktu
 
