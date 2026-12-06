@@ -103,6 +103,36 @@ say:
   RPC decode path is not a workaround, it is the most direct source
   there is: the program's own accounts.
 
+## Verify it yourself (30 seconds, no trust in us required)
+
+Every on-chain claim above can be re-checked against Solana itself:
+
+- **Velocity program:** `vELoC1audYbSYVRXn1vPaV8Axoa9oU6BYmNGZZBDZ1P`
+  ([Solscan](https://solscan.io/account/vELoC1audYbSYVRXn1vPaV8Axoa9oU6BYmNGZZBDZ1P))
+- **PerpMarket accounts this app reads** (PDAs of the program above):
+  - SOL-PERP `FDejXbUrSy6zayBCL5xuk2SXLHZgr8ppfFTLcHbyJorY`
+    ([Solscan](https://solscan.io/account/FDejXbUrSy6zayBCL5xuk2SXLHZgr8ppfFTLcHbyJorY))
+  - BTC-PERP `7s5WRWA3GahueLNfNb8bbVnHnxCssK5YjGCR3wP6Aa1t`
+  - ETH-PERP `Bx7JoyYAmBLDPnEdQsPUEhs2dDu4Ga5PoW5BhhhAcChg`
+  - HYPE-PERP `Sozrqx5wyAiRUQKJSmNTQisUT5sJJViK2L13nL9v46k`
+  - ZEC-PERP `5rrUpt58QM7UiCXAsRXycFu2tCeNARSzjoMrpLde1JRd`
+- **How:** call `getAccountInfo` for any of those accounts on any public
+  Solana RPC. The account is exactly **1560 bytes**; the market name sits
+  at byte offset 424; the oracle price (i64, 1e6 precision) at offset 848.
+  Those offsets come from the program's deployed IDL (Velocity SDK IDL
+  v2.169.0) — if the layout did not match the live bytes, the name check
+  would fail, and this app reports that as an error instead of guessing.
+- **Cross-check snapshot (verified live, 6 Dec 2026):** read at slot
+  478,132,243, the Velocity SOL-PERP on-chain oracle was **$58.893**
+  while CoinGecko showed **$58.93** — a **0.07%** difference. The AMM
+  state was ~8–25 slots old at read time.
+- **Drift frozen state (verify the same way):** legacy Drift program
+  `dRiftyHA39MWEi3m9aunc5MzRF1JYuBsbn6VPcn33UH`, SOL-PERP account
+  `8UJgxaiQx5nTrdDgph5FiahMmzduuLTLf5WmsPegYA6W` (1216 bytes, deployed
+  IDL v2.150.0). Its AMM last updated at slot **410,366,402** (Apr 2026)
+  with a last recorded SOL oracle of **$83.95** — the on-chain proof that
+  the protocol is paused, not a claim we ask you to take on faith.
+
 ## Run locally
 
 ```bash
