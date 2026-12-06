@@ -83,8 +83,10 @@
   pasar perp → heatmap → kalkulator → funding/likuidasi.
 - Frame dicek visual: hero, heatmap, kalkulator (Short, $5.000, liq
   $64,60), funding — semua terisi angka live yang benar.
-- Upload ke YouTube channel "mas aldie" (Unlisted) — DELEGASI BROWSER
-  6 Des ~15:35 WIB; URL video menyusul di log ini.
+- Upload ke YouTube channel "mas aldie" (Unlisted) — **SELESAI 6 Des
+  15:31 WIB, terverifikasi independen via oEmbed**: https://youtu.be/OpQ9-Y_pCyY
+  (ID OpQ9-Y_pCyY, judul persis, durasi 1:35, thumbnail kustom tampil,
+  copyright check bersih). Channel: Mas Aldy99 (UC_YvVzlnJAP9I5t1uOm3Y7w).
 - Thumbnail: `poster.png` (frame hero dashboard).
 
 ## Keputusan submit (aturan baru Boy 6 Des 15:20 + 15:25 WIB)
