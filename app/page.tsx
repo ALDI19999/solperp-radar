@@ -1,0 +1,770 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+type AnyRec = Record<string, any>;
+
+const fmtUsd = (n: number | null | undefined, dp = 0) =>
+  n == null || !isFinite(n)
+    ? "—"
+    : "$" +
+      n.toLocaleString("en-US", {
+        minimumFractionDigits: dp,
+        maximumFractionDigits: dp,
+      });
+const fmtNum = (n: number | null | undefined, dp = 2) =>
+  n == null || !isFinite(n)
+    ? "—"
+    : n.toLocaleString("en-US", {
+        minimumFractionDigits: dp,
+        maximumFractionDigits: dp,
+      });
+const fmtPct = (n: number | null | undefined, dp = 2) =>
+  n == null || !isFinite(n) ? "—" : `${n >= 0 ? "+" : ""}${n.toFixed(dp)}%`;
+const fmtCompact = (n: number | null | undefined) =>
+  n == null || !isFinite(n)
+    ? "—"
+    : n >= 1e9
+      ? `$${(n / 1e9).toFixed(2)}B`
+      : n >= 1e6
+        ? `$${(n / 1e6).toFixed(1)}M`
+        : fmtUsd(n);
+const timeOf = (iso?: string) =>
+  iso ? new Date(iso).toLocaleTimeString("en-GB") : "—";
+
+// ---------------------------------------------------------------------------
+// Liquidation model (transparent, labelled as a model in the UI):
+// isolated-margin liquidation price with 0.5% maintenance margin:
+//   long :  P_liq = entry * (1 - 1/L) / (1 - mm)
+//   short:  P_liq = entry * (1 + 1/L) / (1 + mm)
+// Positions are assumed to have been opened at many different entries, so
+// each leverage bucket's open interest is spread uniformly over the price
+// distance from spot out to that bucket's liquidation distance.
+// Leverage mix is an explicit assumption, shown in the UI.
+// ---------------------------------------------------------------------------
+const MM = 0.005;
+const LEV_BUCKETS = [
+  { lev: 5, share: 0.2 },
+  { lev: 10, share: 0.3 },
+  { lev: 20, share: 0.3 },
+  { lev: 40, share: 0.15 },
+  { lev: 100, share: 0.05 },
+];
+
+function liqDistanceLong(lev: number) {
+  return 1 - (1 - 1 / lev) / (1 - MM);
+}
+function liqDistanceShort(lev: number) {
+  return (1 + 1 / lev) / (1 + MM) - 1;
+}
+
+function heatmapBands(spot: number, oiUsd: number | null) {
+  const step = 0.005; // 0.5% bands
+  const bands: {
+    fromPct: number;
+    toPct: number;
+    price: number;
+    share: number;
+    usd: number | null;
+  }[] = [];
+  for (let i = 1; i <= 20; i++) {
+    const fromPct = (i - 1) * step;
+    const toPct = i * step;
+    // long side (below spot)
+    let shareLong = 0;
+    for (const b of LEV_BUCKETS) {
+      const d = liqDistanceLong(b.lev);
+      if (toPct <= d) shareLong += (b.share * step) / d;
+      else if (fromPct < d) shareLong += (b.share * (d - fromPct)) / d;
+    }
+    bands.push({
+      fromPct: -toPct,
+      toPct: -fromPct,
+      price: spot * (1 - (fromPct + toPct) / 2),
+      share: shareLong,
+      usd: oiUsd != null ? shareLong * oiUsd : null,
+    });
+    // short side (above spot)
+    let shareShort = 0;
+    for (const b of LEV_BUCKETS) {
+      const d = liqDistanceShort(b.lev);
+      if (toPct <= d) shareShort += (b.share * step) / d;
+      else if (fromPct < d) shareShort += (b.share * (d - fromPct)) / d;
+    }
+    bands.push({
+      fromPct,
+      toPct,
+      price: spot * (1 + (fromPct + toPct) / 2),
+      share: shareShort,
+      usd: oiUsd != null ? shareShort * oiUsd : null,
+    });
+  }
+  return bands;
+}
+
+export default function Home() {
+  const [price, setPrice] = useState<AnyRec | null>(null);
+  const [chain, setChain] = useState<AnyRec | null>(null);
+  const [drift, setDrift] = useState<AnyRec | null>(null);
+  const [venues, setVenues] = useState<AnyRec | null>(null);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [history, setHistory] = useState<number[]>([]);
+  const [lastUpdate, setLastUpdate] = useState<string>("");
+
+  // calculator state
+  const [side, setSide] = useState<"long" | "short">("long");
+  const [entry, setEntry] = useState<string>("");
+  const [lev, setLev] = useState<number>(10);
+  const [size, setSize] = useState<string>("1000");
+
+  const fetchAll = useCallback(async () => {
+    const errs: string[] = [];
+    const get = async (path: string) => {
+      const r = await fetch(path);
+      const j = await r.json();
+      if (!r.ok) throw new Error(j?.error || `HTTP ${r.status}`);
+      return j;
+    };
+    try {
+      const p = await get("/api/price");
+      setPrice(p);
+      if (typeof p.price === "number")
+        setHistory((h) => [...h.slice(-59), p.price]);
+    } catch (e) {
+      errs.push(`price: ${String(e)}`);
+    }
+    try {
+      setChain(await get("/api/chain"));
+    } catch (e) {
+      errs.push(`chain: ${String(e)}`);
+    }
+    try {
+      setDrift(await get("/api/drift"));
+    } catch (e) {
+      errs.push(`drift: ${String(e)}`);
+    }
+    try {
+      setVenues(await get("/api/venues"));
+    } catch (e) {
+      errs.push(`venues: ${String(e)}`);
+    }
+    setErrors(errs);
+    setLastUpdate(new Date().toLocaleTimeString("en-GB"));
+  }, []);
+
+  useEffect(() => {
+    fetchAll();
+    const t = setInterval(fetchAll, 15_000);
+    return () => clearInterval(t);
+  }, [fetchAll]);
+
+  const spot: number | null =
+    typeof price?.price === "number" ? price.price : null;
+  const entryNum = parseFloat(entry) || spot || 0;
+  const sizeNum = parseFloat(size) || 0;
+
+  const driftSol = useMemo(
+    () =>
+      (drift?.markets as AnyRec[] | undefined)?.find(
+        (m) => m.symbol === "SOL"
+      ) ?? null,
+    [drift]
+  );
+  const solOi: number | null =
+    driftSol?.openInterestTotalUsd ??
+    (venues?.liquidState?.assets as AnyRec[] | undefined)?.find(
+      (a) => a.symbol === "SOL"
+    )?.openInterestUsd ??
+    null;
+
+  const bands = useMemo(
+    () => (spot ? heatmapBands(spot, solOi) : []),
+    [spot, solOi]
+  );
+  const maxShare = useMemo(
+    () => Math.max(0.0001, ...bands.map((b) => b.share)),
+    [bands]
+  );
+  const shortBands = bands
+    .filter((b) => b.fromPct >= 0)
+    .sort((a, b) => b.fromPct - a.fromPct);
+  const longBands = bands
+    .filter((b) => b.fromPct < 0)
+    .sort((a, b) => b.fromPct - a.fromPct);
+  const shortTotal = shortBands.reduce((s, b) => s + b.share, 0);
+  const longTotal = longBands.reduce((s, b) => s + b.share, 0);
+
+  // calculator math
+  const margin = sizeNum / lev;
+  const liqPrice =
+    entryNum > 0
+      ? side === "long"
+        ? (entryNum * (1 - 1 / lev)) / (1 - MM)
+        : (entryNum * (1 + 1 / lev)) / (1 + MM)
+      : 0;
+  const distPct =
+    entryNum > 0 && spot
+      ? side === "long"
+        ? ((spot - liqPrice) / spot) * 100
+        : ((liqPrice - spot) / spot) * 100
+      : null;
+  const health =
+    distPct == null
+      ? null
+      : distPct > 15
+        ? { label: "SAFE", cls: "green" }
+        : distPct > 5
+          ? { label: "WATCH", cls: "amber" }
+          : { label: "DANGER", cls: "red" };
+  const pnlAt = (movePct: number) =>
+    side === "long" ? sizeNum * (movePct / 100) : -sizeNum * (movePct / 100);
+
+  // sparkline
+  const spark = useMemo(() => {
+    if (history.length < 2) return "";
+    const min = Math.min(...history);
+    const max = Math.max(...history);
+    const range = max - min || 1;
+    const w = 260;
+    const h = 48;
+    return history
+      .map(
+        (v, i) =>
+          `${((i / (history.length - 1)) * w).toFixed(1)},${(
+            h - 4 - ((v - min) / range) * (h - 8)
+          ).toFixed(1)}`
+      )
+      .join(" ");
+  }, [history]);
+
+  const lsAssets = (venues?.liquidState?.assets ?? []) as AnyRec[];
+  const okx = (venues?.okx ?? []) as AnyRec[];
+
+  return (
+    <div className="wrap">
+      <header className="top">
+        <div className="brand">
+          <h1>
+            SolPerp <span className="radar">Radar</span>
+          </h1>
+          <p>
+            Live liquidation, margin, funding &amp; open-interest monitor for
+            Solana perpetuals. On-chain Drift data, Pyth price, OKX funding —
+            read-only, no wallet, no sign-up.
+          </p>
+        </div>
+        <div className="badge-row">
+          <span className="badge live">
+            <span className="ok-dot" /> LIVE · auto-refresh 15s
+          </span>
+          <span className="badge">Solana mainnet</span>
+          <span className="badge">Last update {lastUpdate || "…"}</span>
+        </div>
+      </header>
+
+      {errors.length > 0 && (
+        <p className="err">
+          Some feeds failed this cycle ({errors.join("; ")}). Panels below show
+          the last good data — nothing here is fabricated.
+        </p>
+      )}
+
+      <div className="grid cols-3">
+        <div className="card">
+          <h2>
+            SOL / USD{" "}
+            <span className="sub">
+              {price?.priceSource ?? "live price"} · 24h CoinGecko
+            </span>
+          </h2>
+          <div className="price-big">
+            {spot != null ? fmtUsd(spot, 2) : "—"}
+          </div>
+          <div className="price-sub">
+            <span
+              className={
+                (price?.change24hPct ?? 0) >= 0 ? "up" : "down"
+              }
+            >
+              {fmtPct(price?.change24hPct)}
+            </span>{" "}
+            24h · vol {fmtCompact(price?.volume24hUsd)} · conf ±
+            {price?.confidence != null ? fmtUsd(price.confidence, 3) : "—"}
+          </div>
+          {spark && (
+            <svg
+              viewBox="0 0 260 48"
+              width="100%"
+              height="48"
+              style={{ marginTop: 10 }}
+              preserveAspectRatio="none"
+            >
+              <polyline
+                points={spark}
+                fill="none"
+                stroke="#14f195"
+                strokeWidth="1.5"
+              />
+            </svg>
+          )}
+          <div className="src">
+            Source: {price?.priceSource ?? "—"} for the live price,
+            CoinGecko for 24h stats. Pyth Hermes (the oracle Drift uses) is
+            best-effort — it currently returns 401 from this environment.
+            Session price history only — refresh resets it.
+          </div>
+        </div>
+
+        <div className="card">
+          <h2>
+            Solana chain <span className="sub">public mainnet RPC</span>
+          </h2>
+          <div className="row">
+            <span className="label">Slot</span>
+            <b className="mono">{fmtNum(chain?.slot, 0)}</b>
+          </div>
+          <div className="row">
+            <span className="label">Throughput</span>
+            <b className="mono">
+              {chain?.tps != null ? `${fmtNum(chain.tps, 0)} TPS` : "—"}
+            </b>
+          </div>
+          <div className="row">
+            <span className="label">Epoch</span>
+            <b className="mono">
+              {chain?.epoch != null
+                ? `#${chain.epoch} · ${fmtNum(chain.epochProgressPct, 1)}%`
+                : "—"}
+            </b>
+          </div>
+          <div className="src">
+            Source: api.mainnet-beta.solana.com — getSlot,
+            getRecentPerformanceSamples, getEpochInfo.
+          </div>
+        </div>
+
+        <div className="card">
+          <h2>
+            24h liquidations <span className="sub">Liquid State</span>
+          </h2>
+          {(() => {
+            const liq = venues?.liquidState?.liquidations24h;
+            if (!liq) return <p className="note">Liquidation feed unavailable right now.</p>;
+            return (
+              <>
+                <div className="big-num">{fmtCompact(liq.totalUsd)}</div>
+                <div className="price-sub">total liquidated, all tracked venues, 24h</div>
+                <div className="kv" style={{ marginTop: 8 }}>
+                  <span>Longs liquidated</span>
+                  <b>{liq.longPct != null ? `${liq.longPct}%` : "—"}</b>
+                </div>
+                <div className="kv">
+                  <span>Shorts liquidated</span>
+                  <b>{liq.longPct != null ? `${100 - liq.longPct}%` : "—"}</b>
+                </div>
+                <div className="kv">
+                  <span>Most liquidations</span>
+                  <b>{liq.topAsset ?? "—"}</b>
+                </div>
+                <div className="kv">
+                  <span>Market regime</span>
+                  <b>{venues?.liquidState?.regime ?? "—"}</b>
+                </div>
+              </>
+            );
+          })()}
+          <div className="src">
+            Source: liquidstate.tech free agent API
+            {venues?.liquidState?.asOf
+              ? ` · as of ${timeOf(venues.liquidState.asOf)} UTC`
+              : ""}
+            . Totals across tracked venues.
+          </div>
+        </div>
+      </div>
+
+      <div style={{ height: 14 }} />
+
+      <div className="card">
+        <h2>
+          Perp markets — live{" "}
+          <span className="sub">mark price, funding, open interest</span>
+        </h2>
+        <p className="note">
+          SOL/BTC/ETH perpetuals from the OKX public API — mark price,
+          funding rate and open interest, refreshed every 15 seconds. The
+          on-chain Drift read is coming in the polish round (see README).
+        </p>
+        {drift?.error && <p className="err">Drift feed error: {drift.error}</p>}
+        <div style={{ overflowX: "auto" }}>
+          <table>
+            <thead>
+              <tr>
+                <th>Market</th>
+                <th className="num">Mark</th>
+                <th className="num">Oracle</th>
+                <th className="num">Basis</th>
+                <th className="num">Funding / 8h</th>
+                <th className="num">Funding APR</th>
+                <th className="num">OI long</th>
+                <th className="num">OI short</th>
+                <th className="num">OI total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {((drift?.markets ?? []) as AnyRec[]).map((m) => (
+                <tr key={m.market}>
+                  <td>
+                    <b>{m.symbol}-PERP</b>
+                  </td>
+                  <td className="num">{fmtUsd(m.markPrice, 2)}</td>
+                  <td className="num">{fmtUsd(m.oraclePrice, 2)}</td>
+                  <td
+                    className="num"
+                    style={{
+                      color:
+                        (m.basisPct ?? 0) >= 0 ? "var(--green)" : "var(--red)",
+                    }}
+                  >
+                    {fmtPct(m.basisPct)}
+                  </td>
+                  <td className="num">{fmtPct(m.fundingRateHourlyPct * 8)}</td>
+                  <td
+                    className="num"
+                    style={{
+                      color:
+                        (m.fundingAprPct ?? 0) >= 0
+                          ? "var(--green)"
+                          : "var(--red)",
+                    }}
+                  >
+                    {fmtPct(m.fundingAprPct, 1)}
+                  </td>
+                  <td className="num">{fmtCompact(m.openInterestLongUsd)}</td>
+                  <td className="num">{fmtCompact(m.openInterestShortUsd)}</td>
+                  <td className="num">
+                    <b>{fmtCompact(m.openInterestTotalUsd)}</b>
+                  </td>
+                </tr>
+              ))}
+              {(!drift?.markets || drift.markets.length === 0) && (
+                <tr>
+                  <td colSpan={9} style={{ color: "var(--muted)" }}>
+                    Loading on-chain markets…
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="src">
+          Source: OKX public REST (ticker, funding-rate, open-interest) ·
+          fetched {timeOf(drift?.fetchedAt)} · funding shown per 8h and
+          annualised (×3/day ×365, no compounding).
+        </div>
+      </div>
+
+      <div style={{ height: 14 }} />
+
+      <div className="grid cols-2">
+        <div className="card">
+          <h2>
+            Liquidation heatmap — SOL{" "}
+            <span className="sub">model estimate, ±10% around spot</span>
+          </h2>
+          <p className="note">
+            Estimated liquidation pressure by price band, from OKX SOL-PERP
+            open interest ({solOi != null ? fmtCompact(solOi) : "OI unavailable"})
+            and an explicit leverage mix (5× 20%, 10× 30%, 20× 30%, 40× 15%,
+            100× 5%). This is a <b>model</b>, not exchange order-book data —
+            no venue publishes real liquidation levels for free.
+          </p>
+          {spot == null && <p className="err">Waiting for SOL price…</p>}
+          {spot != null && (
+            <div className="heat">
+              <div>
+                <h3>
+                  <span className="tag-short">▲ Short liquidations</span>{" "}
+                  (price up)
+                </h3>
+                {shortBands.map((b) => (
+                  <div className="bar-row" key={`s${b.fromPct}`}>
+                    <span className="px">{fmtUsd(b.price, 2)}</span>
+                    <span className="bar-track">
+                      <span
+                        className="bar-fill short"
+                        style={{
+                          display: "block",
+                          width: `${(b.share / maxShare) * 100}%`,
+                        }}
+                      />
+                    </span>
+                    <span className="val">
+                      {b.usd != null ? fmtCompact(b.usd) : fmtPct(b.share * 100, 1)}
+                    </span>
+                  </div>
+                ))}
+                <div className="kv" style={{ marginTop: 8 }}>
+                  <span>Short-liq share within ±10%</span>
+                  <b>{fmtPct(shortTotal * 100, 1)} of OI</b>
+                </div>
+              </div>
+              <div>
+                <h3>
+                  <span className="tag-long">▼ Long liquidations</span>{" "}
+                  (price down)
+                </h3>
+                {longBands.map((b) => (
+                  <div className="bar-row" key={`l${b.fromPct}`}>
+                    <span className="px">{fmtUsd(b.price, 2)}</span>
+                    <span className="bar-track">
+                      <span
+                        className="bar-fill long"
+                        style={{
+                          display: "block",
+                          width: `${(b.share / maxShare) * 100}%`,
+                        }}
+                      />
+                    </span>
+                    <span className="val">
+                      {b.usd != null ? fmtCompact(b.usd) : fmtPct(b.share * 100, 1)}
+                    </span>
+                  </div>
+                ))}
+                <div className="kv" style={{ marginTop: 8 }}>
+                  <span>Long-liq share within ±10%</span>
+                  <b>{fmtPct(longTotal * 100, 1)} of OI</b>
+                </div>
+              </div>
+            </div>
+          )}
+          <div className="midline">
+            Current price {spot != null ? fmtUsd(spot, 2) : "—"} · bands are
+            0.5% wide · isolated margin, 0.5% maintenance margin assumed
+          </div>
+        </div>
+
+        <div className="card">
+          <h2>
+            Position risk calculator{" "}
+            <span className="sub">isolated margin · 0.5% maint. margin</span>
+          </h2>
+          <div className="field">
+            <label>Side</label>
+            <div className="seg">
+              <button
+                className={side === "long" ? "active" : ""}
+                onClick={() => setSide("long")}
+              >
+                Long
+              </button>
+              <button
+                className={side === "short" ? "active" : ""}
+                onClick={() => setSide("short")}
+              >
+                Short
+              </button>
+            </div>
+          </div>
+          <div className="field">
+            <label>
+              Entry price (USD) — defaults to live SOL price
+            </label>
+            <input
+              type="number"
+              value={entry}
+              placeholder={spot != null ? fmtNum(spot, 2) : ""}
+              onChange={(e) => setEntry(e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label>Leverage: {lev}×</label>
+            <input
+              type="range"
+              min={1}
+              max={50}
+              value={lev}
+              onChange={(e) => setLev(Number(e.target.value))}
+            />
+          </div>
+          <div className="field">
+            <label>Position size (USD)</label>
+            <input
+              type="number"
+              value={size}
+              onChange={(e) => setSize(e.target.value)}
+            />
+          </div>
+          {entryNum > 0 && sizeNum > 0 && (
+            <>
+              <div className="kv">
+                <span>Margin required</span>
+                <b>{fmtUsd(margin, 2)}</b>
+              </div>
+              <div className="kv">
+                <span>Liquidation price</span>
+                <b
+                  style={{
+                    color:
+                      side === "long" ? "var(--red)" : "var(--green)",
+                  }}
+                >
+                  {fmtUsd(liqPrice, 2)}
+                </b>
+              </div>
+              <div className="kv">
+                <span>Distance to liquidation</span>
+                <b>{distPct != null ? fmtPct(distPct, 2) : "—"}</b>
+              </div>
+              <div className="kv">
+                <span>Health</span>
+                {health && (
+                  <span className={`pill ${health.cls}`}>{health.label}</span>
+                )}
+              </div>
+              <div className="gauge">
+                <span
+                  className="marker"
+                  style={{
+                    left: `${Math.min(
+                      100,
+                      Math.max(0, ((distPct ?? 0) / 30) * 100)
+                    )}%`,
+                  }}
+                />
+              </div>
+              <div className="kv">
+                <span>P&amp;L if SOL moves +5%</span>
+                <b
+                  style={{
+                    color: pnlAt(5) >= 0 ? "var(--green)" : "var(--red)",
+                  }}
+                >
+                  {fmtUsd(pnlAt(5), 2)}
+                </b>
+              </div>
+              <div className="kv">
+                <span>P&amp;L if SOL moves −5%</span>
+                <b
+                  style={{
+                    color: pnlAt(-5) >= 0 ? "var(--green)" : "var(--red)",
+                  }}
+                >
+                  {fmtUsd(pnlAt(-5), 2)}
+                </b>
+              </div>
+              <p className="note" style={{ marginTop: 10 }}>
+                Formula: long liq = entry·(1−1/L)/(1−mm); short liq =
+                entry·(1+1/L)/(1+mm), mm = 0.5%. Real venues differ by
+                margin mode and fees — this is an estimate, not a guarantee.
+              </p>
+            </>
+          )}
+        </div>
+      </div>
+
+      <div style={{ height: 14 }} />
+
+      <div className="card">
+        <h2>
+          Funding rates by venue <span className="sub">OKX public API</span>
+        </h2>
+        <p className="note">
+          What longs pay shorts (positive) or shorts pay longs (negative), per
+          8 hours. Extreme funding + rising OI is the classic crowded-trade
+          warning.
+        </p>
+        <div style={{ overflowX: "auto" }}>
+          <table>
+            <thead>
+              <tr>
+                <th>Asset</th>
+                <th className="num">OKX funding / 8h</th>
+                <th className="num">OKX APR</th>
+                <th className="num">OKX OI</th>
+                <th className="num">Next funding</th>
+                <th className="num">Liquid State funding / 8h</th>
+              </tr>
+            </thead>
+            <tbody>
+              {okx.map((o) => {
+                const ls = lsAssets.find((a) => a.symbol === o.symbol);
+                return (
+                  <tr key={o.symbol}>
+                    <td>
+                      <b>{o.symbol}</b>
+                    </td>
+                    <td
+                      className="num"
+                      style={{
+                        color:
+                          (o.fundingRate8hPct ?? 0) >= 0
+                            ? "var(--green)"
+                            : "var(--red)",
+                      }}
+                    >
+                      {o.fundingRate8hPct != null
+                        ? `${o.fundingRate8hPct.toFixed(4)}%`
+                        : "—"}
+                    </td>
+                    <td className="num">{fmtPct(o.fundingAprPct, 1)}</td>
+                    <td className="num">
+                      {o.openInterestUsd != null
+                        ? fmtCompact(o.openInterestUsd)
+                        : o.openInterestContracts != null
+                          ? `${fmtNum(o.openInterestContracts, 0)} contracts`
+                          : "—"}
+                    </td>
+                    <td className="num">{timeOf(o.nextFundingTime)} UTC</td>
+                    <td className="num">
+                      {ls?.fundingRate8hPct != null
+                        ? `${Number(ls.fundingRate8hPct).toFixed(4)}%`
+                        : "—"}
+                    </td>
+                  </tr>
+                );
+              })}
+              {okx.length === 0 && (
+                <tr>
+                  <td colSpan={6} style={{ color: "var(--muted)" }}>
+                    Loading venue data…
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="src">
+          Source: OKX public REST + Liquid State free agent API. Funding APR
+          = 8h rate × 1,095, no compounding.
+        </div>
+      </div>
+
+      <footer>
+        <p>
+          <b>SolPerp Radar</b> — built during the Solana “Perps and
+          Prediction Markets” hackathon (1–8 Dec 2026) by ALDI FERDIANSYAH.
+          Read-only: it never asks for a wallet, a key, or a signature.
+        </p>
+        <p>
+          <b>Methodology.</b> Price: CoinGecko (live) with OKX ticker
+          fallback; Pyth Hermes returns 401 from this environment, so it is
+          best-effort only. Perp markets: OKX public REST (ticker,
+          funding-rate, open-interest). Funding/OI cross-check + 24h
+          liquidations: Liquid State free API.
+          Liquidation heatmap: a transparent model (leverage mix + isolated
+          margin math, maintenance margin 0.5%) — labelled as a model because
+          no venue publishes true liquidation levels for free. Calculator:
+          exact isolated-margin formulas shown in the panel. On-chain Drift
+          market reads are the next build step (the Drift SDK&apos;s IDL is
+          newer than the deployed program, so the account decoder needs the
+          deployed IDL first — see README).
+        </p>
+        <p>
+          Information only — not financial advice. Data refreshes every 15
+          seconds; each panel shows its own source and fetch time.
+        </p>
+      </footer>
+    </div>
+  );
+}

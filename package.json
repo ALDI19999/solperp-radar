@@ -1,0 +1,23 @@
+{
+  "name": "solperp-radar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Solana perps risk radar — live liquidation, margin, funding and open-interest monitor. Built for the Solana Perps and Prediction Markets hackathon.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "@solana/web3.js": "1.98.0",
+    "next": "^15.5.29",
+    "react": "19.0.0",
+    "react-dom": "19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5"
+  }
+}
