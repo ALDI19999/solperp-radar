@@ -5,6 +5,7 @@ perpetuals. Built during the Solana **Perps and Prediction Markets**
 hackathon (1–8 Dec 2026).
 
 **Live demo:** https://solperp-radar.vercel.app
+**Demo video (v2, 1:45):** https://youtu.be/iavubHFW7Dc
 **Hackathon:** https://hackathons.solana.com/hackathons/perps-and-prediction-markets
 
 ## The problem
@@ -136,6 +137,21 @@ Every on-chain claim above can be re-checked against Solana itself:
   IDL v2.150.0). Its AMM last updated at slot **410,366,402** (Apr 2026)
   with a last recorded SOL oracle of **$83.95** — the on-chain proof that
   the protocol is paused, not a claim we ask you to take on faith.
+
+## Claims → evidence → status
+
+| Claim | Evidence | Status |
+|---|---|---|
+| Velocity PerpMarket state is decoded live from raw program accounts — no venue API | Layout from the deployed IDL (Velocity SDK v2.169.0) totals exactly 1560 bytes = the live account size; market name at offset 424; every market sanity-checked at runtime (length, name, index) and reported as an error, never guessed, when a check fails | ✅ Verified live 6 Dec 2026 |
+| The on-chain oracle tracks the real market price | At slot 478,132,243: Velocity SOL-PERP oracle **$58.893** vs CoinGecko **$58.93** (0.07% apart); AMM state ~8–25 slots old | ✅ Verified 6 Dec 2026 |
+| Legacy Drift Protocol v2 is paused | Its SOL-PERP AMM last updated at slot **410,366,402** (Apr 2026) with last recorded oracle **$83.95**, decoded with the *deployed* Drift IDL v2.150.0 (1216-byte layout = account size) | ✅ Verified from account bytes |
+| Implied funding APR for Velocity markets | Derived on-page from the on-chain premium: hourly ≈ premium/24, APR ≈ premium × 365 (Drift-family estimator) | ⚠️ Estimate — labelled as an estimate in the UI; not the venue's recorded funding rate (not decoded) |
+| 24h liquidation totals | Liquid State free agent API; if the feed drops, the panel serves its last good reading with an explicit stale timestamp instead of going blank or inventing a number | ✅ Live; degradation path implemented + labelled |
+| Liquidation heatmap | Model: OKX SOL-PERP open interest × an explicit leverage mix (5× 20%, 10× 30%, 20× 30%, 40× 15%, 100× 5%); if OI is unavailable the bands show shares only, and mid-session outages fall back to the last good OI with its age shown | ⚠️ Model — labelled as a model in the UI and here; no venue publishes true liquidation levels for free |
+| Funding rates | OKX public REST + independent Liquid State cross-check — the only two sources, named wherever their numbers appear | ✅ Live |
+| All five API routes serve real data on the public deployment | `/api/price`, `/api/chain`, `/api/drift`, `/api/onchain`, `/api/venues` all return HTTP 200 with live values at https://solperp-radar.vercel.app | ✅ Verified 6 Dec 2026 |
+| Decode offsets and liquidation formulas are correct | 11 unit tests (`npm test`) run against the same `lib/` functions the app imports — no test-only copies | ✅ 11/11 passing |
+| The demo video shows the real product | Video v2 (1:45) recorded from the live dashboard incl. the on-chain panel: https://youtu.be/iavubHFW7Dc | ✅ Live on YouTube |
 
 ## Tests
 
