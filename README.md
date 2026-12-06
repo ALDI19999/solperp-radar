@@ -8,6 +8,20 @@ hackathon (1–8 Dec 2026).
 **Demo video (v2, 1:45):** https://youtu.be/iavubHFW7Dc
 **Hackathon:** https://hackathons.solana.com/hackathons/perps-and-prediction-markets
 
+## Dashboard screenshots
+
+![Main dashboard](docs/screenshots/solperp-dashboard-main.png)
+
+*Main dashboard — live liquidation, margin, funding-rate and open-interest monitor for Solana perpetuals.*
+
+![Decoded perp markets and risk calculator](docs/screenshots/solperp-dashboard-market.png)
+
+*Decoded perp markets and the position risk calculator.*
+
+![Liquidation heatmap and funding rates](docs/screenshots/solperp-dashboard-chain.png)
+
+*Liquidation heatmap and funding rates.*
+
 ## The problem
 
 Perp traders on Solana lose money to liquidations they never see coming.
