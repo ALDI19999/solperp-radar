@@ -75,6 +75,14 @@ td.num, th.num { text-align: right; }
 
 .heat { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 @media (max-width: 700px) { .heat { grid-template-columns: 1fr; } }
+@media (max-width: 700px) {
+  /* phone: denser tables so more columns fit before the panel's own
+     horizontal scroll; page itself never scrolls sideways */
+  table { font-size: 12px; }
+  th, td { padding: 5px 6px; }
+  .price-big { font-size: 34px; }
+  .wrap { padding: 14px 10px 36px; }
+}
 .heat h3 { font-size: 13px; margin: 0 0 8px; }
 .heat h3 .tag-short { color: var(--red); } .heat h3 .tag-long { color: var(--green); }
 .bar-row { display: grid; grid-template-columns: 64px 1fr 74px; align-items: center; gap: 8px; font-size: 12.5px; margin: 3px 0; }

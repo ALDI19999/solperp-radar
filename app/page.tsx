@@ -509,11 +509,12 @@ export default function Home() {
           venue, so open interest is still small; every number below is shown
           exactly as recorded on-chain. Premium = mark TWAP vs oracle TWAP —
           the funding driver: positive means longs pay, negative means
-          shorts pay. The “implied funding APR” column is an <b>estimate</b>
-          derived from that premium with the Drift-family estimator (hourly
+          shorts pay. The “implied funding APR” column is an{" "}
+          <b>estimate</b> derived from that premium with the Drift-family
+          estimator (hourly
           rate ≈ premium / 24, so APR ≈ premium × 365) — the venue&apos;s
-          own recorded funding rate is not decoded here, so treat the column
-          as an estimate, never a venue quote.
+          own recorded funding rate is not decoded here, so treat the
+          column as an estimate, never a venue quote.
         </p>
         {onchain?.error && (
           <p className="err">On-chain feed error: {onchain.error}</p>
