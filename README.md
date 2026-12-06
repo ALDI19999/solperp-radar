@@ -46,6 +46,10 @@ only in its frozen on-chain state.
 - **Position risk calculator**: side, entry, leverage (1–50×), size →
   exact isolated-margin liquidation price, margin required, distance to
   liquidation, health gauge, P&L at ±5%. Formulas shown in the panel.
+  The calculation is **shareable**: its state lives in the URL
+  (`?side=&entry=&lev=&size=`), and a "copy risk summary" button exports
+  it as one line of text — a user action that needs no wallet and keeps
+  the read-only design intact.
 - **Funding — OKX + Liquid State cross-check**: OKX public REST funding
   + OI for SOL/BTC/ETH, cross-checked against the independent Liquid
   State free agent API, which also supplies 24h liquidations. Those are

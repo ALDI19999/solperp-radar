@@ -51,11 +51,50 @@ export default function Home() {
   const [history, setHistory] = useState<number[]>([]);
   const [lastUpdate, setLastUpdate] = useState<string>("");
 
-  // calculator state
+  // calculator state — shareable: it is mirrored into the URL query string
+  // (side/entry/lev/size) and restored from it on load, so a copied link
+  // reproduces the exact calculation for whoever opens it.
   const [side, setSide] = useState<"long" | "short">("long");
   const [entry, setEntry] = useState<string>("");
   const [lev, setLev] = useState<number>(10);
   const [size, setSize] = useState<string>("1000");
+  const [copied, setCopied] = useState<string>("");
+  const calcHydrated = useRef(false);
+
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const s = q.get("side");
+    if (s === "long" || s === "short") setSide(s);
+    if (q.get("entry")) setEntry(q.get("entry") as string);
+    const l = Number(q.get("lev"));
+    if (l >= 1 && l <= 50) setLev(l);
+    if (q.get("size")) setSize(q.get("size") as string);
+    calcHydrated.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!calcHydrated.current) return;
+    const q = new URLSearchParams();
+    q.set("side", side);
+    if (entry) q.set("entry", entry);
+    q.set("lev", String(lev));
+    if (size) q.set("size", size);
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}?${q.toString()}`
+    );
+  }, [side, entry, lev, size]);
+
+  const copyText = async (text: string, tag: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(tag);
+    } catch {
+      setCopied("failed");
+    }
+    setTimeout(() => setCopied(""), 2500);
+  };
 
   const fetchAll = useCallback(async () => {
     const errs: string[] = [];
@@ -892,6 +931,35 @@ export default function Home() {
                 Formula: long liq = entry·(1−1/L)/(1−mm); short liq =
                 entry·(1+1/L)/(1+mm), mm = 0.5%. Real venues differ by
                 margin mode and fees — this is an estimate, not a guarantee.
+              </p>
+              <div className="share-row">
+                <button
+                  onClick={() =>
+                    copyText(
+                      `SolPerp Radar risk check — SOL-PERP ${side.toUpperCase()} · entry ${fmtUsd(entryNum, 2)} · ${lev}x · size ${fmtUsd(sizeNum, 2)} → liquidation ${fmtUsd(liqPrice, 2)} (${distPct != null ? fmtPct(distPct, 2) : "—"} away), margin ${fmtUsd(margin, 2)}, health ${health?.label ?? "—"}. Live radar: https://solperp-radar.vercel.app`,
+                      "summary"
+                    )
+                  }
+                >
+                  {copied === "summary" ? "Copied" : "Copy risk summary"}
+                </button>
+                <button
+                  onClick={() => copyText(window.location.href, "link")}
+                >
+                  {copied === "link" ? "Copied" : "Copy shareable link"}
+                </button>
+              </div>
+              {copied === "failed" && (
+                <p className="err">
+                  Clipboard was blocked by the browser — the address bar
+                  already holds this exact calculation in its URL; copy it
+                  from there.
+                </p>
+              )}
+              <p className="note" style={{ marginTop: 6 }}>
+                This calculation lives in the page URL — anyone opening the
+                shared link sees the same side, entry, leverage and size.
+                No wallet, no sign-up.
               </p>
             </>
           )}
