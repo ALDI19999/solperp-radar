@@ -450,7 +450,7 @@ export default function Home() {
               {(!drift?.markets || drift.markets.length === 0) && (
                 <tr>
                   <td colSpan={9} style={{ color: "var(--muted)" }}>
-                    Loading on-chain markets…
+                    Loading markets…
                   </td>
                 </tr>
               )}
