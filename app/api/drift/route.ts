@@ -91,7 +91,10 @@ export async function GET() {
     })
   );
 
-  out.markets = markets;
+  out.markets = markets.sort((a, b) => {
+    const order = ["SOL", "BTC", "ETH"];
+    return order.indexOf(a.symbol as string) - order.indexOf(b.symbol as string);
+  });
   out.count = markets.filter((m) => !m.error).length;
   if (out.count === 0) {
     return NextResponse.json(out, { status: 502 });

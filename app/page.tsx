@@ -249,7 +249,7 @@ export default function Home() {
           </h1>
           <p>
             Live liquidation, margin, funding &amp; open-interest monitor for
-            Solana perpetuals. On-chain Drift data, Pyth price, OKX funding —
+            Solana perpetuals. Live price, funding and open interest —
             read-only, no wallet, no sign-up.
           </p>
         </div>
