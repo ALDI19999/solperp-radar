@@ -34,9 +34,11 @@ only in its frozen on-chain state.
 
 ## What it does
 
-- **Live SOL price** from CoinGecko (Pyth Hermes is best-effort — it
-  currently answers 401) + 24h change/volume, with a session sparkline,
-  cross-checked against the oracle value recorded on-chain (next bullet).
+- **Live SOL price** from the Pyth SOL/USD push-feed account read
+  on-chain from Solana mainnet RPC (Hermes HTTP used to be the source —
+  it answers 401 without an API key since Aug 2026) + 24h change/volume
+  from CoinGecko, with a session sparkline, cross-checked against the
+  oracle value recorded on-chain (next bullet).
 - **On-chain perps — Velocity, decoded live from Solana itself**:
   SOL/BTC/ETH/HYPE/ZEC-PERP oracle price, mark/bid/ask TWAPs, funding
   premium (mark vs oracle TWAP), open interest long/short, user counts
@@ -47,6 +49,17 @@ only in its frozen on-chain state.
   venue-health note in the panel: legacy Drift paused in Apr 2026 and
   its on-chain state is frozen — the radar shows that too, labelled as
   frozen, never as live data).
+- **On-chain perps — Jupiter Perpetuals (JLP), second live venue**:
+  the JLP pool (AUM) and its six Custody accounts (SOL/ETH/BTC/USDC/
+  USDT/JupUSD) decoded from raw bytes — pool owned/locked per asset,
+  utilization, long borrowed USD, total short open interest, short
+  average price, max leverage, and a borrow APR derived from the
+  on-chain jump-rate curve + utilization. Each custody's own Pyth
+  oracle account is read too (a stale oracle is flagged and its price
+  is never used for USD values). **Phoenix** SOL/USDC — the judge's own
+  venue — is read via the Phoenix SDK, and reported honestly: its book
+  is effectively dead (87% spread on 8 Dec 2026), shown only as a
+  venue-health signal, never as a live price source.
 - **Risk alert strip**: fires only when an explicit threshold breaks —
   on-chain mark premium ±0.10%, 24h liquidations $1.0M / $5.0M, a
   modelled liquidation cluster ≥ $250K within ±3% of spot, or on-chain
@@ -85,8 +98,8 @@ touches a rate limit directly:
 
 | Route | Source |
 |---|---|
-| `/api/price` | Pyth Hermes (best-effort) + CoinGecko public API + OKX ticker fallback |
-| `/api/onchain` | **Solana mainnet RPC — Velocity + legacy Drift PerpMarket accounts, decoded from raw bytes** |
+| `/api/price` | Pyth SOL/USD push-feed account read on-chain via mainnet RPC + CoinGecko 24h stats + OKX ticker fallback |
+| `/api/onchain` | **Solana mainnet RPC — Velocity + Jupiter Perpetuals + Pyth push-oracle + Phoenix SOL/USDC book, decoded from raw bytes** |
 | `/api/drift` | OKX public REST (ticker, funding-rate, open-interest) — CEX reference |
 | `/api/venues` | OKX public REST + Liquid State free agent API |
 | `/api/chain` | Solana public mainnet RPC |
@@ -164,26 +177,36 @@ Every on-chain claim above can be re-checked against Solana itself:
 | Liquidation heatmap | Model: OKX SOL-PERP open interest × an explicit leverage mix (5× 20%, 10× 30%, 20× 30%, 40× 15%, 100× 5%); if OI is unavailable the bands show shares only, and mid-session outages fall back to the last good OI with its age shown | ⚠️ Model — labelled as a model in the UI and here; no venue publishes true liquidation levels for free |
 | Funding rates | OKX public REST + independent Liquid State cross-check — the only two sources, named wherever their numbers appear | ✅ Live |
 | All five API routes serve real data on the public deployment | `/api/price`, `/api/chain`, `/api/drift`, `/api/onchain`, `/api/venues` all return HTTP 200 with live values at https://solperp-radar.vercel.app | ✅ Verified 6 Dec 2026 |
-| Decode offsets and liquidation formulas are correct | 11 unit tests (`npm test`) run against the same `lib/` functions the app imports — no test-only copies | ✅ 11/11 passing |
+| Jupiter Perpetuals (JLP) is a second live on-chain venue | Pool + 6 Custody accounts decoded from raw bytes (Carbon decoder 3.0.0 layouts); slot 478,753,724: JLP AUM **$579.5M**, SOL custody owned $284.5M / locked $20.7M (util 7.3%), long borrowed $15.3M, short OI $6.7M, borrow APR 12.3% (derived from jump-rate curve) | ✅ Verified live 8 Dec 2026, local production build |
+| Pyth SOL/USD is read on-chain, not from Hermes | Push-feed PriceUpdateV2 account `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE` (PDA [shard 0, feed id], owner = receiver `rec5EKMGg…`); slot 478,753,724: Pyth **$59.139** vs CoinGecko spot $59.22 (**−0.14%**), vs Velocity SOL oracle $59.149 (**+0.02%**); publish_time 35s old | ✅ Verified live 8 Dec 2026, local production build |
+| Phoenix SOL/USDC book is reported honestly, not as a live price | Canonical market `4DoNfFBf…` (highest sequence number of 13 SOL/USDC markets): best bid $52.49 / best ask $133.82, spread **87.3%**, mid 57.5% away from Pyth — status STALE_BOOK, venue-health signal only | ✅ Verified live 8 Dec 2026 (book really is dead; other 12 SOL/USDC markets empty or joke books) |
+| Decode offsets and liquidation formulas are correct | 22 unit tests (`npm test`) run against the same `lib/` functions the app imports — no test-only copies | ✅ 22/22 passing |
 | The demo video shows the real product | Video v2 (1:45) recorded from the live dashboard incl. the on-chain panel: https://youtu.be/iavubHFW7Dc | ✅ Live on YouTube |
 
 ## Tests
 
 ```bash
-npm test   # 11 unit tests, Node's built-in runner, no extra dependencies
+npm test   # 22 unit tests, Node's built-in runner, no extra dependencies
 ```
 
-**11/11 passing** (verified 6 Dec 2026). The suite covers the two places
+**22/22 passing** (verified 8 Dec 2026). The suite covers the places
 where a silent error would become a wrong number on a judge's screen:
 the Velocity PerpMarket decode offsets (`tests/velocity.test.ts` builds
 a synthetic 1560-byte account byte-by-byte at the IDL offsets — name,
 oracle/TWAP prices, funding premium, signed-i128 open interest, margin
-ratios, slot-age) and the liquidation math the calculator and heatmap
+ratios, slot-age), the liquidation math the calculator and heatmap
 actually call (`tests/liqmath.test.ts` — long/short liquidation prices,
 distance curves, leverage-mix distribution, band construction, and the
-null-OI path that must show shares without inventing dollar values).
+null-OI path that must show shares without inventing dollar values),
+the Pyth PriceUpdateV2 decode (`tests/pyth.test.ts` — Full/Partial
+verification layouts, live SOL/USD values), the Jupiter Custody + Pool
+decode (`tests/jupiter.test.ts` — live SOL custody values, utilization
+and jump-rate borrow APR), and the Phoenix book summary
+(`tests/phoenix.test.ts` — LIVE/THIN/STALE_BOOK thresholds, live
+8 Dec 2026 book values).
 The production code and the tests import the same functions from
-`lib/velocity.ts` and `lib/liqmath.ts` — there is no test-only copy.
+`lib/velocity.ts`, `lib/liqmath.ts`, `lib/pyth.ts`,
+`lib/jupiter.ts` and `lib/phoenix.ts` — there is no test-only copy.
 
 ## Run locally
 
