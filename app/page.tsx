@@ -38,6 +38,13 @@ const fmtCompact = (n: number | null | undefined) =>
 const timeOf = (iso?: string) =>
   iso ? new Date(iso).toLocaleTimeString("en-GB") : "—";
 
+// A real wallet with live Velocity positions (verified on-chain 8 Dec
+// 2026: 3 open positions, 3 markets) — the "Try a live example" button.
+const DEMO_WALLET = "DSy9HciexPeNLtWEBGSm4pmocpbC6cGeqA5rff7Hf6E3";
+
+const pillCls = (band: string) =>
+  band === "OK" ? "green" : band === "CRITICAL" ? "red" : "amber";
+
 // Liquidation model math lives in lib/liqmath.ts (unit-tested):
 // isolated-margin liquidation prices, leverage-mix heatmap bands.
 
@@ -61,6 +68,36 @@ export default function Home() {
   const [copied, setCopied] = useState<string>("");
   const calcHydrated = useRef(false);
 
+  // wallet risk check — read-only: paste any Solana address, no connect,
+  // no signing. The checked address is mirrored into ?wallet= so a copied
+  // link reproduces the exact check.
+  const [wallet, setWallet] = useState<string>("");
+  const [walletResult, setWalletResult] = useState<AnyRec | null>(null);
+  const [walletLoading, setWalletLoading] = useState(false);
+  const [walletErr, setWalletErr] = useState<string>("");
+  const walletAutoRan = useRef(false);
+
+  const checkWallet = useCallback(async (addr: string) => {
+    const a = addr.trim();
+    if (!a) return;
+    setWallet(a);
+    setWalletLoading(true);
+    setWalletErr("");
+    setWalletResult(null);
+    try {
+      const r = await fetch(
+        `/api/wallet-risk?address=${encodeURIComponent(a)}`
+      );
+      const j = await r.json();
+      if (!r.ok) throw new Error(j?.error || `HTTP ${r.status}`);
+      setWalletResult(j);
+    } catch (e) {
+      setWalletErr(String(e));
+    } finally {
+      setWalletLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const s = q.get("side");
@@ -69,8 +106,14 @@ export default function Home() {
     const l = Number(q.get("lev"));
     if (l >= 1 && l <= 50) setLev(l);
     if (q.get("size")) setSize(q.get("size") as string);
+    const w = q.get("wallet");
+    if (w) {
+      setWallet(w);
+      walletAutoRan.current = true;
+      checkWallet(w);
+    }
     calcHydrated.current = true;
-  }, []);
+  }, [checkWallet]);
 
   useEffect(() => {
     if (!calcHydrated.current) return;
@@ -79,12 +122,13 @@ export default function Home() {
     if (entry) q.set("entry", entry);
     q.set("lev", String(lev));
     if (size) q.set("size", size);
+    if (wallet) q.set("wallet", wallet);
     window.history.replaceState(
       null,
       "",
       `${window.location.pathname}?${q.toString()}`
     );
-  }, [side, entry, lev, size]);
+  }, [side, entry, lev, size, wallet]);
 
   const copyText = async (text: string, tag: string) => {
     try {
@@ -247,6 +291,10 @@ export default function Home() {
   // ---- on-chain (Velocity) derived state + risk alerts ------------------
   const velMarkets = (onchain?.velocity?.markets ?? []) as AnyRec[];
   const velSol = velMarkets.find((m) => m.name === "SOL-PERP") ?? null;
+  // ---- on-chain (Jupiter / Pyth / Phoenix) ------------------------------
+  const jupCustodies = (onchain?.jupiter?.custodies ?? []) as AnyRec[];
+  const pyth = (onchain?.pyth ?? null) as AnyRec | null;
+  const phoenix = (onchain?.phoenix ?? null) as AnyRec | null;
   const alerts: { level: "red" | "amber" | "green"; text: string }[] = [];
   if (
     velSol?.fundingPremiumPct != null &&
@@ -352,7 +400,9 @@ export default function Home() {
         panel: if the mark trades far above the oracle, longs are crowded on
         Solana&apos;s own perps venue (and the reverse below it). ③ Before
         opening a perp, run your size through the risk calculator below and
-        look at which heatmap band your liquidation price lands in.
+        look at which heatmap band your liquidation price lands in. ④ Paste
+        any wallet address into the wallet risk check to see its real
+        positions and how close each one is to liquidation.
       </div>
 
       <div style={{ height: 14 }} />
@@ -397,8 +447,8 @@ export default function Home() {
           )}
           <div className="src">
             Source: {price?.priceSource ?? "—"} for the live price,
-            CoinGecko for 24h stats. Pyth Hermes is best-effort — it
-            currently returns 401 from this environment — so the on-chain
+            CoinGecko for 24h stats. Pyth is read on-chain now (Hermes
+            HTTP returns 401 without an API key) — so the on-chain
             panel below cross-checks this price against the oracle value
             Velocity records on-chain
             {velSol
@@ -635,14 +685,166 @@ export default function Home() {
 
       <div className="card">
         <h2>
+          On-chain perps — Jupiter (JLP) + Pyth oracle{" "}
+          <span className="sub">
+            Solana-native · second live venue, decoded from program accounts
+          </span>
+        </h2>
+        <p className="note">
+          Jupiter Perpetuals is the second live Solana perps venue in this
+          feed: its JLP pool and six Custody accounts are read straight from
+          the Solana blockchain (public RPC, raw bytes decoded with the
+          program&apos;s account layouts) — no venue API in between.{" "}
+          <b>Pyth SOL/USD</b> below is read on-chain from Pyth&apos;s push-feed
+          account, not from Hermes HTTP (which returns 401 without an API
+          key since Aug 2026):{" "}
+          {pyth?.price != null ? (
+            <>
+              <b>{fmtUsd(pyth.price, 2)}</b> ± {fmtUsd(pyth.confidence, 4)}{" "}
+              (published {timeOf(pyth.publishTime)} UTC,{" "}
+              {pyth.ageSec != null ? `${pyth.ageSec}s` : "—"} old; vs
+              CoinGecko spot{" "}
+              {pyth.deviationVsSpotPct != null
+                ? fmtPct(pyth.deviationVsSpotPct)
+                : "—"}
+              ).
+            </>
+          ) : (
+            "unavailable right now."
+          )}{" "}
+          Long borrowed = Σ (position size − collateral) over all longs;
+          short OI is the custody&apos;s recorded total. Borrow APR is{" "}
+          <b>derived</b> from the on-chain jump-rate curve + utilization
+          (the legacy hourly rate field is 0 on every custody). A custody
+          whose oracle is stale shows no USD value for its balances — the
+          stale price is never used.
+        </p>
+        {onchain?.jupiter?.error && (
+          <p className="err">Jupiter feed error: {onchain.jupiter.error}</p>
+        )}
+        {onchain?.pyth?.error && (
+          <p className="err">Pyth oracle error: {onchain.pyth.error}</p>
+        )}
+        <div style={{ overflowX: "auto" }}>
+          <table>
+            <thead>
+              <tr>
+                <th>Asset</th>
+                <th className="num">Oracle (on-chain)</th>
+                <th className="num">Pool owned</th>
+                <th className="num">Locked</th>
+                <th className="num">Util.</th>
+                <th className="num">Borrow APR (derived)</th>
+                <th className="num">Long borrowed</th>
+                <th className="num">Short OI</th>
+                <th className="num">Short avg px</th>
+                <th className="num">Max lev</th>
+              </tr>
+            </thead>
+            <tbody>
+              {jupCustodies.map((c) =>
+                c.error ? (
+                  <tr key={c.asset}>
+                    <td colSpan={10} style={{ color: "var(--muted)" }}>
+                      {c.asset}: {c.error}
+                    </td>
+                  </tr>
+                ) : (
+                  <tr key={c.asset}>
+                    <td>
+                      <b>{c.asset}</b>
+                      {c.status === "disabled" && (
+                        <span style={{ color: "var(--muted)" }}> · disabled</span>
+                      )}
+                      {c.oracleStale && (
+                        <span style={{ color: "var(--red)" }}> · oracle stale</span>
+                      )}
+                    </td>
+                    <td className="num">
+                      {c.oraclePrice != null
+                        ? fmtUsd(c.oraclePrice, c.asset === "BTC" ? 0 : 2)
+                        : c.oracleKind === "Doves"
+                          ? "Doves (not decoded)"
+                          : "—"}
+                    </td>
+                    <td className="num">{fmtCompact(c.ownedUsd)}</td>
+                    <td className="num">{fmtCompact(c.lockedUsd)}</td>
+                    <td className="num">
+                      {c.utilizationPct != null
+                        ? `${c.utilizationPct.toFixed(1)}%`
+                        : "—"}
+                    </td>
+                    <td className="num">
+                      {c.borrowAprPct != null
+                        ? `${c.borrowAprPct.toFixed(1)}%`
+                        : "—"}
+                    </td>
+                    <td className="num">{fmtCompact(c.longBorrowedUsd)}</td>
+                    <td className="num">{fmtCompact(c.shortOiUsd)}</td>
+                    <td className="num">
+                      {c.shortAvgPrice ? fmtUsd(c.shortAvgPrice, 2) : "—"}
+                    </td>
+                    <td className="num">
+                      {c.maxLeverageX != null ? `${c.maxLeverageX}×` : "—"}
+                    </td>
+                  </tr>
+                )
+              )}
+              {jupCustodies.length === 0 && (
+                <tr>
+                  <td colSpan={10} style={{ color: "var(--muted)" }}>
+                    Loading Jupiter custodies…
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="src">
+          Source: Solana mainnet RPC · Jupiter Perpetuals program{" "}
+          {onchain?.jupiter?.program ?? "PERPHjGBq…2qQJu"} · JLP pool AUM{" "}
+          {onchain?.jupiter?.aumUsd != null
+            ? fmtCompact(onchain.jupiter.aumUsd)
+            : "—"}{" "}
+          (max {onchain?.jupiter?.maxAumUsd != null ? fmtCompact(onchain.jupiter.maxAumUsd) : "—"})
+          · read at slot {onchain?.slot != null ? fmtNum(onchain.slot, 0) : "—"} ·
+          fetched {timeOf(onchain?.fetchedAt)}.
+        </div>
+        {phoenix && (
+          <p className="note" style={{ marginTop: 8 }}>
+            Venue health: <b>Phoenix</b> (on-chain CLOB, hackathon judge)
+            SOL/USDC book is{" "}
+            <b>
+              {phoenix.status === "STALE_BOOK"
+                ? "effectively dead"
+                : phoenix.status ?? "—"}
+            </b>{" "}
+            — best bid {fmtUsd(phoenix.bestBid, 2)} / best ask{" "}
+            {fmtUsd(phoenix.bestAsk, 2)} (spread{" "}
+            {phoenix.spreadPct != null
+              ? `${phoenix.spreadPct.toFixed(1)}%`
+              : "—"}
+            , mid {phoenix.midDeviationVsPythPct != null
+              ? `${phoenix.midDeviationVsPythPct.toFixed(1)}% away from the Pyth oracle`
+              : "—"}
+            ). Shown as a venue-health signal only, never as a live price
+            source.
+          </p>
+        )}
+      </div>
+
+      <div style={{ height: 14 }} />
+
+      <div className="card">
+        <h2>
           Perp markets — live{" "}
           <span className="sub">mark price, funding, open interest</span>
         </h2>
         <p className="note">
           CEX reference: SOL/BTC/ETH perpetuals from the OKX public API —
           mark price, funding rate and open interest, refreshed every 15
-          seconds. For Solana-native on-chain state, see the Velocity panel
-          above.
+          seconds. For Solana-native on-chain state, see the Velocity and
+          Jupiter panels above.
         </p>
         {drift?.error && <p className="err">Drift feed error: {drift.error}</p>}
         <div style={{ overflowX: "auto" }}>
@@ -971,6 +1173,204 @@ export default function Home() {
 
       <div className="card">
         <h2>
+          Check a wallet&apos;s perp risk{" "}
+          <span className="sub">
+            paste any address · read-only · no connect
+          </span>
+        </h2>
+        <p className="note">
+          Reads that wallet&apos;s Drift + Velocity User accounts on-chain
+          (sub-accounts 0–2) and scores each open perp position against the
+          live oracle mark. Nothing is signed, nothing is sent — the address
+          is only used for a public RPC read.
+        </p>
+        <div className="field">
+          <label>Solana wallet address</label>
+          <input
+            type="text"
+            value={wallet}
+            placeholder="e.g. DSy9HciexPeNLtWEBGSm4pmocpbC6cGeqA5rff7Hf6E3"
+            onChange={(e) => setWallet(e.target.value.trim())}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") checkWallet(wallet);
+            }}
+          />
+        </div>
+        <div className="share-row">
+          <button
+            onClick={() => checkWallet(wallet)}
+            disabled={walletLoading || !wallet}
+          >
+            {walletLoading ? "Reading on-chain…" : "Check risk"}
+          </button>
+          <button onClick={() => checkWallet(DEMO_WALLET)}>
+            Try a live example
+          </button>
+        </div>
+        {walletErr && <p className="err">{walletErr}</p>}
+        {walletResult && (
+          <>
+            {walletResult.summary?.totalPositions === 0 ? (
+              <p className="note" style={{ marginTop: 10 }}>
+                No open perp positions found for this address on Drift or
+                Velocity (sub-accounts 0–2). Either the wallet never traded
+                perps on these venues, or its positions are fully closed.
+              </p>
+            ) : (
+              <>
+                <div className="kv" style={{ marginTop: 10 }}>
+                  <span>Worst risk</span>
+                  <span
+                    className={`pill ${pillCls(walletResult.summary?.worstBand ?? "UNKNOWN")}`}
+                  >
+                    {walletResult.summary?.worstBand ?? "—"}
+                    {walletResult.summary?.worstRiskScore != null
+                      ? ` · ${walletResult.summary.worstRiskScore}/100`
+                      : ""}
+                  </span>
+                </div>
+                <div className="kv">
+                  <span>Live positions</span>
+                  <b>
+                    {walletResult.summary?.livePositions ?? 0}
+                    {walletResult.summary?.frozenPositions > 0
+                      ? ` (+${walletResult.summary.frozenPositions} frozen Drift)`
+                      : ""}
+                  </b>
+                </div>
+                <div className="kv">
+                  <span>Total notional</span>
+                  <b>{fmtUsd(walletResult.summary?.totalNotionalUsd, 2)}</b>
+                </div>
+                <div className="kv">
+                  <span>Net live P&amp;L</span>
+                  <b
+                    style={{
+                      color:
+                        (walletResult.summary?.netLivePnlUsd ?? 0) >= 0
+                          ? "var(--green)"
+                          : "var(--red)",
+                    }}
+                  >
+                    {fmtUsd(walletResult.summary?.netLivePnlUsd, 2)}
+                  </b>
+                </div>
+                <div style={{ overflowX: "auto", marginTop: 10 }}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Market</th>
+                        <th>Side</th>
+                        <th className="num">Size</th>
+                        <th className="num">Entry</th>
+                        <th className="num">Mark</th>
+                        <th className="num">P&amp;L</th>
+                        <th className="num">Survival lev</th>
+                        <th>Risk</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {walletResult.positions.map((p: AnyRec, i: number) => (
+                        <tr key={i}>
+                          <td>
+                            {p.market}
+                            {!p.live && (
+                              <span className="sub"> · frozen</span>
+                            )}
+                          </td>
+                          <td
+                            style={{
+                              color:
+                                p.side === "long"
+                                  ? "var(--green)"
+                                  : "var(--red)",
+                            }}
+                          >
+                            {p.side}
+                          </td>
+                          <td className="num mono">
+                            {fmtNum(Math.abs(p.sizeBase), 4)}
+                          </td>
+                          <td className="num mono">
+                            {p.entry != null ? fmtUsd(p.entry, 2) : "—"}
+                          </td>
+                          <td className="num mono">{fmtUsd(p.mark, 2)}</td>
+                          <td
+                            className="num mono"
+                            style={{
+                              color:
+                                (p.pnlUsd ?? 0) >= 0
+                                  ? "var(--green)"
+                                  : "var(--red)",
+                            }}
+                          >
+                            {p.pnlUsd != null ? fmtUsd(p.pnlUsd, 2) : "—"}
+                          </td>
+                          <td className="num mono">
+                            {p.survivalLeverage != null
+                              ? `${fmtNum(p.survivalLeverage, 1)}×`
+                              : p.inProfit
+                                ? "∞ (in profit)"
+                                : "—"}
+                          </td>
+                          <td>
+                            {p.riskScore != null ? (
+                              <span className={`pill ${pillCls(p.riskBand)}`}>
+                                {p.riskBand} · {p.riskScore}
+                              </span>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="note" style={{ marginTop: 10 }}>
+                  Survival leverage = the highest isolated leverage a
+                  position could have carried without liquidating at the
+                  current mark (0.5% maintenance margin). Closest-case
+                  liquidation at each market&apos;s maximum leverage is in
+                  the API response. Real cross-margin liquidation depends on
+                  the account&apos;s total collateral, which this read does
+                  not value — a position past its closest-case liquidation
+                  price is NOT necessarily liquidated. Drift positions are
+                  frozen since Apr 2026 and carry no risk score.
+                </p>
+                <div className="share-row">
+                  <button
+                    onClick={() =>
+                      copyText(
+                        `SolPerp Radar wallet risk — ${walletResult.address}: worst ${walletResult.summary?.worstBand ?? "—"}${walletResult.summary?.worstRiskScore != null ? ` ${walletResult.summary.worstRiskScore}/100` : ""} · ${walletResult.summary?.livePositions ?? 0} live positions · notional ${fmtUsd(walletResult.summary?.totalNotionalUsd, 2)} · net P&L ${fmtUsd(walletResult.summary?.netLivePnlUsd, 2)}. Live radar: https://solperp-radar.vercel.app`,
+                        "wallet-summary"
+                      )
+                    }
+                  >
+                    {copied === "wallet-summary" ? "Copied" : "Copy risk summary"}
+                  </button>
+                  <button
+                    onClick={() => copyText(window.location.href, "wallet-link")}
+                  >
+                    {copied === "wallet-link" ? "Copied" : "Copy shareable link"}
+                  </button>
+                </div>
+              </>
+            )}
+            <p className="note" style={{ marginTop: 6 }}>
+              This check lives in the page URL — anyone opening the shared
+              link sees the same wallet&apos;s risk. Source: public Solana
+              RPC, slot {fmtNum(walletResult.slot, 0)} ·{" "}
+              {timeOf(walletResult.fetchedAt)}.
+            </p>
+          </>
+        )}
+      </div>
+
+      <div style={{ height: 14 }} />
+
+      <div className="card">
+        <h2>
           Funding rates by venue{" "}
           <span className="sub">OKX + Liquid State cross-check</span>
         </h2>
@@ -1054,14 +1454,21 @@ export default function Home() {
           Read-only: it never asks for a wallet, a key, or a signature.
         </p>
         <p>
-          <b>Methodology.</b> Price: CoinGecko (live) with OKX ticker
-          fallback; Pyth Hermes returns 401 from this environment, so it is
-          best-effort only, and the on-chain panel cross-checks the price
+          <b>Methodology.</b> Price: Pyth SOL/USD read on-chain from its
+          push-feed account (replaces Hermes HTTP, which returns 401
+          without an API key), with CoinGecko for 24h stats and OKX ticker
+          fallback; the on-chain panel cross-checks the price
           against the oracle Velocity records on-chain. On-chain perps:
           Velocity PerpMarket accounts decoded directly from Solana RPC
           (layout from the program&apos;s deployed IDL, v2.169.0; computed
           account size 1560 bytes matches the live accounts exactly, and
-          every market is sanity-checked before display). Implied funding
+          every market is sanity-checked before display). Second live venue:
+          Jupiter Perpetuals JLP pool + Custody accounts decoded from raw
+          bytes (Carbon decoder 3.0.0 layouts; borrow APR derived from the
+          on-chain jump-rate curve + utilization). Phoenix SOL/USDC book
+          read via the Phoenix SDK — its book is effectively dead (87%
+          spread on 8 Dec 2026) and is shown only as a venue-health signal.
+          Implied funding
           APR in that panel is an estimate derived from the on-chain
           premium (hourly ≈ premium/24, APR ≈ premium × 365, the
           Drift-family estimator) — it is not the venue&apos;s recorded

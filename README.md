@@ -164,26 +164,31 @@ Every on-chain claim above can be re-checked against Solana itself:
 | Liquidation heatmap | Model: OKX SOL-PERP open interest × an explicit leverage mix (5× 20%, 10× 30%, 20× 30%, 40× 15%, 100× 5%); if OI is unavailable the bands show shares only, and mid-session outages fall back to the last good OI with its age shown | ⚠️ Model — labelled as a model in the UI and here; no venue publishes true liquidation levels for free |
 | Funding rates | OKX public REST + independent Liquid State cross-check — the only two sources, named wherever their numbers appear | ✅ Live |
 | All five API routes serve real data on the public deployment | `/api/price`, `/api/chain`, `/api/drift`, `/api/onchain`, `/api/venues` all return HTTP 200 with live values at https://solperp-radar.vercel.app | ✅ Verified 6 Dec 2026 |
-| Decode offsets and liquidation formulas are correct | 11 unit tests (`npm test`) run against the same `lib/` functions the app imports — no test-only copies | ✅ 11/11 passing |
+| A pasted wallet address returns its real perp positions + risk score — read-only | `GET /api/wallet-risk?address=…` derives Drift + Velocity User PDAs (sub-accounts 0–2) and decodes positions from raw bytes (layouts from the deployed IDLs: Drift User 4376, Velocity User 4496). Live demo wallet `DSy9HciexPeNLtWEBGSm4pmocpbC6cGeqA5rff7Hf6E3`: 3 live Velocity positions, worst risk 69/100 HIGH, notional $5,003, net P&L −$571 (slot 478,752,244, 8 Dec 2026). No wallet connect, no signing, no transaction | ✅ Verified live 8 Dec 2026 on a local production build — public deploy pending merge of branch `p1-blink` |
+| Decode offsets and liquidation formulas are correct | 18 unit tests (`npm test`) run against the same `lib/` functions the app imports — no test-only copies | ✅ 18/18 passing |
 | The demo video shows the real product | Video v2 (1:45) recorded from the live dashboard incl. the on-chain panel: https://youtu.be/iavubHFW7Dc | ✅ Live on YouTube |
 
 ## Tests
 
 ```bash
-npm test   # 11 unit tests, Node's built-in runner, no extra dependencies
+npm test   # 18 unit tests, Node's built-in runner, no extra dependencies
 ```
 
-**11/11 passing** (verified 6 Dec 2026). The suite covers the two places
+**18/18 passing** (verified 8 Dec 2026). The suite covers the three places
 where a silent error would become a wrong number on a judge's screen:
 the Velocity PerpMarket decode offsets (`tests/velocity.test.ts` builds
 a synthetic 1560-byte account byte-by-byte at the IDL offsets — name,
 oracle/TWAP prices, funding premium, signed-i128 open interest, margin
-ratios, slot-age) and the liquidation math the calculator and heatmap
+ratios, slot-age), the liquidation math the calculator and heatmap
 actually call (`tests/liqmath.test.ts` — long/short liquidation prices,
 distance curves, leverage-mix distribution, band construction, and the
-null-OI path that must show shares without inventing dollar values).
+null-OI path that must show shares without inventing dollar values),
+and the wallet User-account decode + position-risk math
+(`tests/user.test.ts` — synthetic Velocity 4496-byte and Drift 4376-byte
+User accounts at the deployed-IDL offsets, entry/P&L/survival-leverage
+numbers checked against the live demo wallet's real positions).
 The production code and the tests import the same functions from
-`lib/velocity.ts` and `lib/liqmath.ts` — there is no test-only copy.
+`lib/velocity.ts`, `lib/liqmath.ts` and `lib/user.ts` — there is no test-only copy.
 
 ## Run locally
 

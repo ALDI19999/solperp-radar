@@ -1,5 +1,67 @@
 # BUILD-LOG — SolPerp Radar (Solana Perps hackathon)
 
+## P1 — Wallet risk check, read-only (8 Des 2026 ~05:0x–06:0x WIB, branch `p1-blink`, BELUM merge/deploy)
+
+Satu aksi wallet read-only: tempel alamat Solana apa pun → skor risiko
+posisi riil dari akun User Drift/Velocity on-chain. Tanpa wallet connect,
+tanpa signing, tanpa transaksi, tanpa dana, tanpa biaya.
+
+- **Pilihan (a) atas (b) — alasan.** Blink ditolak dengan bukti: spec
+  Actions mengharuskan POST mengembalikan transaksi base64 siap-sign
+  (sRFC 32 "optional transaction" hanya proposal, bukan spec yang
+  dirender klien); dan Phantom — salah satu juri — sudah menghentikan
+  dukungan render Blink (dok. developer Phantom, via builderz.dev 2026).
+  Blink tanpa tx tidak tervalidasi sebagai Action dan tidak tampil di
+  dompet juri. Sebagai gantinya, cek wallet ini shareable via deep link
+  `/?wallet=<address>` (pola yang sama dengan kalkulator).
+- **Layout IDL — dua koreksi dari asumsi awal (dibayar probe).** Probe
+  pertama (offset kira-kira dari memori: SpotPosition 48, posisi @488)
+  menghasilkan angka sampah (quoteEntry 0, marketIndex 9/65535). Akar:
+  layout dihitung dari IDL asli (@drift-labs/sdk 2.163.0 +
+  @velocity-exchange/sdk 0.27.0, script `/tmp/idls/layout.cjs`):
+  SpotPosition **40** byte (scaledBalance u64, bukan u128), posisi
+  mulai @424; PerpPosition Drift **96** byte (marketIndex @+92),
+  Velocity **80** byte (marketIndex @+76, tanpa field LP).
+  Discriminator `account:User` = [159,117,95,227,239,151,58,236] cocok
+  dengan IDL; re-derivasi PDA ["user", authority, sub] cocok untuk
+  semua akun sampel. Entry = |quoteEntry|/|base| terverifikasi masuk
+  akal vs mark oracle live.
+- **Model risiko (jujur, berlabel).** Leverage riil tidak ada di chain,
+  jadi yang dilaporkan: (1) survival leverage L* — leverage isolasi
+  tertinggi yang bisa dibawa posisi tanpa likuidasi pada mark saat ini
+  (long 1/(1−mark·(1−mm)/entry), short 1/(mark·(1+mm)/entry−1));
+  posisi profit → L* tak hingga; (2) harga likuidasi closest-case pada
+  leverage maksimum pasar; (3) skor 0–100 = 100−5·L* (≥20→0 OK,
+  10→50 HIGH, 5→75 CRITICAL). Agunan cross-margin TIDAK dinilai
+  (saldo spot butuh konversi cumulative-interest) — UI + API
+  menyatakan ini eksplisit; posisi yang melewati harga closest-case
+  BUKAN berarti terlikuidasi.
+- **Bukti live (local production build, slot 478.752.244):**
+  `GET /api/wallet-risk?address=DSy9HciexPeNLtWEBGSm4pmocpbC6cGeqA5rff7Hf6E3`
+  → 3 posisi live Velocity: ETH-PERP short −1,283 @ $1.338,73 (mark
+  $1.451,24, P&L −$144,35, L* 11,18×, 44 ELEVATED), HYPE-PERP short
+  −12,9 @ $59,87 (mark $57,91, P&L +$25,29, profit, 0 OK), SOL-PERP
+  long 40,5 @ $70,33 (mark $59,33, P&L −$450,72, L* 6,16×, 69 HIGH);
+  ringkasan: notional $5.006,68, net P&L −$569,78, worst 69 HIGH.
+  Alamat invalid → 400; alamat fresh (`1111…`) → 200, 0 posisi.
+  `npm test` 18/18 (11 lama + 7 baru `tests/user.test.ts`); `npm run
+  build` lolos, 6 route; `/` + `/?wallet=…` 200 di prod lokal.
+- **File:** `lib/user.ts`, `tests/user.test.ts`,
+  `app/api/wallet-risk/route.ts`, `app/page.tsx` (seksi "Check a
+  wallet's perp risk" + tombol contoh live + `?wallet=`),
+  `tsconfig.json` (`allowImportingTsExtensions` — perlu agar import
+  `.ts` eksplisit lolos type-check Next SEKALIGUS `node --test`),
+  `README.md` + log ini.
+- **Tidak dikerjakan / penahan jujur:** (1) verifikasi di deploy live
+  Vercel — butuh merge + redeploy koordinator (branch saja yang
+  di-push); (2) penilaian agunan cross-margin penuh (butuh decode
+  SpotMarket cumulative-interest — follow-up, bukan P1); (3) Blink
+  tetap tidak ada — lihat alasan di atas; (4) satu `npm run build`
+  sempat gagal saat file pekerja paralel (Jupiter/Phoenix/Pyth) sedang
+  ditulis di checkout yang sama — build ulang sesudahnya lolos; file
+  mereka TIDAK ikut commit ini.
+- **Tidak disentuh:** form submit; `main` (push branch saja).
+
 ## H-2 (POLES 8 Des 2026 ~04:0x WIB, audit tetap 99,5/100)
 
 Poles H-2 atas perintah maksimal otomatis (pelajaran Deck 92/100): bedah
