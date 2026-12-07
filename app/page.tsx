@@ -394,6 +394,12 @@ export default function Home() {
         )}
       </div>
 
+      <p className="sub" style={{ marginTop: 8 }}>
+        Want this on-chain?{" "}
+        <a href="/alert">Subscribe to liquidation alerts as a Blink</a>{" "}
+        (Solana devnet — one signed Memo transaction, no funds move).
+      </p>
+
       <div className="card guide">
         <b>New here? Use this page in 60 seconds:</b> ① Read the alert strip
         above — it only speaks when a threshold breaks. ② Check the on-chain
