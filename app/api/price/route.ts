@@ -4,14 +4,21 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 // SOL/USD price. Sources tried in order (all public, no key):
-//  1. Pyth Hermes — the oracle Drift uses. NOTE (verified 6 Dec 2026):
-//     Hermes now returns HTTP 401 "unauthorized" for price endpoints
-//     from this environment, so it is best-effort only.
+//  1. Pyth ON-CHAIN — the SOL/USD push-feed PriceUpdateV2 account, read
+//     straight from Solana mainnet RPC (lib/pyth.ts). Hermes HTTP used to
+//     be step 1, but since 26 Aug 2026 it returns HTTP 401 "unauthorized"
+//     without a Pyth API key (verified 6 Dec 2026, two endpoints), so the
+//     on-chain read replaces it entirely.
 //  2. CoinGecko public API — price + 24h change/volume/market cap.
 //  3. OKX public ticker — SOL-USDT-SWAP last price.
 // The response always says which source actually supplied the price.
-const PYTH_SOL_FEED =
-  "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d";
+import {
+  decodePythPriceUpdateV2,
+  PYTH_RECEIVER_PROGRAM,
+  PYTH_SOL_USD_ACCOUNT,
+} from "@/lib/pyth";
+
+const RPC = "https://api.mainnet-beta.solana.com";
 
 let cache: { at: number; body: unknown } | null = null;
 
@@ -38,21 +45,25 @@ export async function GET() {
   const tried: string[] = [];
 
   try {
-    const pyth = await fetchJson(
-      `https://hermes.pyth.network/v2/updates/price/latest?ids[]=${PYTH_SOL_FEED}`,
-      5000
+    const { Connection, PublicKey } = await import("@solana/web3.js");
+    const conn = new Connection(RPC, "confirmed");
+    const info = await conn.getAccountInfo(
+      new PublicKey(PYTH_SOL_USD_ACCOUNT),
+      "confirmed"
     );
-    const p = pyth?.parsed?.[0]?.price;
-    if (p) {
-      const price = Number(p.price) * Math.pow(10, p.expo);
-      const conf = Number(p.conf) * Math.pow(10, p.expo);
-      out.price = price;
-      out.confidence = conf;
-      out.publishTime = new Date(p.publish_time * 1000).toISOString();
-      out.priceSource = "Pyth Hermes";
+    if (!info) throw new Error("Pyth SOL/USD account not found");
+    if (info.owner.toBase58() !== PYTH_RECEIVER_PROGRAM) {
+      throw new Error(`Pyth account owner ${info.owner.toBase58()}`);
     }
+    const p = decodePythPriceUpdateV2(Buffer.from(info.data));
+    out.price = p.price;
+    out.confidence = p.conf;
+    out.publishTime = p.publishTimeIso;
+    out.priceSource = "Pyth on-chain";
+    out.oracleAccount = PYTH_SOL_USD_ACCOUNT;
+    out.postedSlot = p.postedSlot;
   } catch (e) {
-    tried.push(`Pyth Hermes: ${String(e)} (gated?)`);
+    tried.push(`Pyth on-chain: ${String(e)}`);
   }
 
   try {

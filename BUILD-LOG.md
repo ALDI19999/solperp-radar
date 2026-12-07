@@ -61,6 +61,66 @@ tanpa signing, tanpa transaksi, tanpa dana, tanpa biaya.
   ditulis di checkout yang sama — build ulang sesudahnya lolos; file
   mereka TIDAK ikut commit ini.
 - **Tidak disentuh:** form submit; `main` (push branch saja).
+## P1 — Venue Solana ke-2 (Jupiter Perpetuals) + oracle Pyth on-chain + Phoenix (8 Des 2026 ~05:00–06:00 WIB, branch `p1-venue2-oracle`, BELUM merge/deploy)
+
+`/api/onchain` sekarang membaca 3 protokol Solana mainnet live + 1 sinyal
+kesehatan venue, dan `/api/price` tidak lagi menyentuh Hermes HTTP 401.
+
+- **Pyth on-chain (ganti Hermes 401).** Hermes wajib API key sejak 26 Agu
+  2026 — endpoint harga menjawab 401 dari lingkungan ini (terverifikasi
+  6 Des, dua endpoint). Pengganti: akun PriceUpdateV2 push-feed SOL/USD
+  `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE` — PDA [shard 0, feed id
+  ef0d8b6f…] di bawah program push `pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT`,
+  owner = receiver `rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ` — dibaca
+  langsung via RPC, decode di `lib/pyth.ts` (layout
+  pyth-solana-receiver-sdk 2.0.0; discriminator 22f123639d7ef4cd, Full =
+  price_message @41, Partial @42). `/api/price` memakai jalur yang sama
+  sebagai sumber #1 (CoinGecko/OKX tetap fallback). Bukti live slot
+  478.753.724: Pyth **$59,139** vs CoinGecko spot $59,22 (**−0,14%**),
+  vs oracle SOL Velocity $59,149 (**+0,02%**), publish_time 35 detik.
+- **Jupiter Perpetuals = venue live ke-2.** Program
+  `PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu`, pool JLP
+  `5BUwFW4nRbftYTDMbgxykoFWqWHPzahFSNAaaaJtVKsq`, 6 Custody didekode
+  dari raw bytes (`lib/jupiter.ts`, layout Carbon decoder 3.0.0 +
+  docs Jupiter): SOL/ETH/BTC/USDC/USDT/JupUSD — owned/locked,
+  utilization, long borrowed (guaranteedUsd), short OI
+  (globalShortSizes), short avg price, max leverage, jump-rate borrow
+  APR (derivasi dari param on-chain + utilization; field legacy
+  hourlyFundingDbps = 0 di semua custody). Bukti live slot 478.753.724:
+  AUM **$579,5 jt**; SOL owned $284,5 jt / locked $20,7 jt (util 7,3%),
+  long borrowed $15,3 jt, short OI $6,7 jt, borrow APR 12,3%; USDC
+  owned $100,6 jt. Setiap custody membaca akun oracle-nya sendiri.
+- **Phoenix = BUKAN venue live (jujur, pakai bukti).** Market kanonis
+  SOL/USDC `4DoNfFBfF7UokCC2FQzriy7yHK6DY6NVdYpuekQ5pRgg` (sequence
+  number tertinggi dari 13 market SOL/USDC hasil scan
+  getProgramAccounts, SDK 2.0.3): best bid **$52,49** x 0,001 SOL /
+  best ask **$133,82** x 29,99 SOL, spread **87,3%**, mid 57,5% dari
+  oracle. 12 market lain kosong/buku lelucon ($0,01 / $9.999.996).
+  Dilaporkan sebagai STALE_BOOK — sinyal kesehatan venue saja, bukan
+  sumber harga. Phoenix tetap dibaca via @ellipsis-labs/phoenix-sdk.
+- **Penahan jujur (bukan sanity error, tapi warning).** Oracle ETH
+  Jupiter stale ~53 jam (publish 5 Des, harga $1.315 vs oracle live
+  Velocity $1.450) dan BTC ~3,4 jam — keduanya di-flag `oracleStale`
+  dan harganya TIDAK dipakai untuk nilai USD (ownedUsd null). Oracle
+  JupUSD adalah akun Doves, bukan Pyth — tidak didekode, dilaporkan
+  apa adanya. USDT disabled (permission 0, owned $0,000001).
+  Position-account scan (OI long total Jupiter) dicoba lalu DIBATALKAN:
+  getProgramAccounts posisi SOL >2 menit di public RPC — terlalu
+  lambat untuk route; guaranteedUsd + globalShortSizes dari custody
+  adalah proksi OI yang live dan murah.
+- **Hasil akhir `/api/onchain` (local production build, slot
+  478.753.724):** `liveProtocols` = Pyth (oracle), Velocity, Jupiter
+  Perpetuals (3); `sanityErrors: []`; `warnings` 4 (ETH/BTC oracle
+  stale, USDT funding stale, Phoenix STALE_BOOK). `npm test` 22/22
+  hijau (11 tes baru: pyth/jupiter/phoenix), `next build` bersih.
+  UI: panel baru Jupiter + Pyth + Phoenix di dashboard + metodologi
+  footer diperbarui; README klaim/bukti diperbarui.
+- **Catatan checkout bersama.** Repo ini dipakai dua subagen paralel
+  (branch `p1-blink` milik subagen lain + branch ini). Commit sibling
+  `b72a2c4` sempat menyapu masuk edit page.tsx branch ini (diselamatkan
+  lewat patch hunk-per-hunk dari diff; hanya hunk Jupiter/Pyth/Phoenix
+  yang dibawa ke branch ini). File sibling (wallet-risk, lib/user.ts,
+  tests/user.test.ts, tsconfig flag) TIDAK ada di branch ini.
 
 ## H-2 (POLES 8 Des 2026 ~04:0x WIB, audit tetap 99,5/100)
 
