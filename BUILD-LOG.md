@@ -1,5 +1,43 @@
 # BUILD-LOG — SolPerp Radar (Solana Perps hackathon)
 
+## H-2 (POLES 8 Des 2026 ~04:0x WIB, audit tetap 99,5/100)
+
+Poles H-2 atas perintah maksimal otomatis (pelajaran Deck 92/100): bedah
+ulang live + saingan, dua celah kecil yang masih bisa ditutup — keduanya
+terverifikasi di build lokal identik + deployment live sesudah redeploy.
+
+- **Copy basi /api/drift — DONE.** Route masih membawa note "On-chain
+  Drift read deferred to polish" + komentar yang sama, padahal baca
+  on-chain Drift SUDAH selesai di v2 (`/api/onchain` driftLegacy:
+  program PAUSED, AMM beku slot 410.366.402, oracle terakhir $83,95).
+  Note + komentar ditulis ulang jadi penunjuk yang benar ke driftLegacy.
+  Bukti live: `curl /api/drift` menampilkan note baru.
+- **Favicon 404 — DONE.** `/favicon.ico` 404 di live maupun lokal
+  (repo tidak punya `public/` sama sekali) → 2–3 console error 404 di
+  tiap muat halaman. Ditambah `public/favicon.ico` (32×32, PNG di dalam
+  ICO, dibuat `scripts/make-favicon.mjs`, Node builtins saja: radar
+  hijau di navy) + `icons` di metadata layout. Bukti live:
+  `curl /favicon.ico` → 200.
+- **Diverifikasi ulang, tidak berubah (bukan gap):** 5 route API 200
+  data segar (SOL $59,51–59,56; slot ±478,73 jt; Liquid State live
+  `stale: false`, liq24h $3,0 jt); `npm test` 11/11; kalkulator
+  shareable memulihkan state dari URL (`?side=short&entry=60&lev=10&
+  size=5000` → Short aktif, liq $65,67, jarak +10,39%, P&L ±$250 —
+  rumus dicek tangan); mobile 390px tanpa overflow (alert strip +
+  panduan 60 dtk terbaca); panel Drift legacy terlabel "paused since
+  Apr 2026" + slot + oracle terakhir; video v2 oEmbed hidup
+  (iavubHFW7Dc, "mas aldie"); halaman resmi tidak berubah (deadline
+  tetap 8 Des 16:00 ET, $50.000/6 kursi, juri World/Phoenix/Solflare/
+  Phantom).
+- **Saingan beku:** ExitPlan terakhir push 2 Des; Market Guard 2 Des;
+  PythMarkets 5 Des — dan commit terakhirnya justru Long Tail
+  (CoinGecko → Predict, hackathon Superteam), fokus terbagi.
+- **Tidak ditutup (alasan):** halaman CSR ("Loading…" di fetch tanpa
+  JS) — refactor SSR streaming terlalu berisiko di H-2, UX berjS
+  penuh dan terverifikasi; Pyth 401 eksternal (fallback CoinGecko +
+  cross-check oracle on-chain jalan); integrasi pm-AMM (track lain,
+  mencairkan entri — BUKAN gap).
+
 ## v3 (POLES P0/P1/P2) — LIVE 6 Des 2026 ~19:5x WIB, audit 99,5/100
 
 Competitor-dissection polish, 9 small commits (`8f1c71f`…`623c17c`), each

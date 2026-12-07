@@ -6,11 +6,11 @@ export const revalidate = 0;
 // Live perp markets from the OKX public REST API (no key, verified
 // reachable): mark price, funding rate, open interest for SOL/BTC/ETH
 // USDT-SWAP. This route is deliberately named /api/drift for the
-// frontend, but its data source is OKX — see BUILD-LOG.md for why the
-// on-chain Drift read is deferred (the installed Drift SDK's IDL is
-// newer than the deployed Drift program: account size 1216 vs IDL 1240,
-// Anchor coder Union decode fails, and the Drift public API is
-// unreachable from this build environment).
+// frontend, but its data source is OKX. The on-chain Drift read is NOT
+// deferred anymore: it lives in /api/onchain (driftLegacy) and proved
+// Drift Protocol v2 PAUSED — AMM frozen at slot 410,366,402 with last
+// recorded oracle $83.95. See BUILD-LOG.md (v2) and README
+// ("Verify it yourself").
 
 const OKX = [
   { symbol: "SOL", instId: "SOL-USDT-SWAP" },
@@ -39,7 +39,7 @@ export async function GET() {
 
   const out: Record<string, unknown> = {
     source: "OKX public REST (ticker, funding-rate, open-interest) — no key",
-    note: "On-chain Drift read deferred to polish; see BUILD-LOG.md.",
+    note: "Venue data from OKX. On-chain Drift v2 read lives in /api/onchain (driftLegacy): program PAUSED, AMM frozen at slot 410,366,402, last oracle $83.95 — NOT live prices.",
     fetchedAt: new Date().toISOString(),
   };
 
