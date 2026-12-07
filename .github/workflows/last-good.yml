@@ -1,0 +1,37 @@
+# Refresh the persistent Liquid State snapshot (public/last-good.json)
+# every 10 minutes so /api/venues can serve the feed's last real reading
+# (labelled stale) when the live feed is down and the in-memory last-good
+# is gone after a cold start. No new credentials: the built-in
+# GITHUB_TOKEN only. The fetch script refuses to write a snapshot unless
+# the payload validates, and the commit happens only when the file changed.
+name: Refresh last-good snapshot
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: last-good
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Fetch Liquid State snapshot
+        run: node scripts/fetch-last-good.mjs
+      - name: Commit snapshot if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add public/last-good.json
+          git diff --cached --quiet || git commit -m "chore: refresh last-good snapshot [skip ci]"
+          git push

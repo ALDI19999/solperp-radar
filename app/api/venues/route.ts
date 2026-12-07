@@ -1,4 +1,13 @@
 import { NextResponse } from "next/server";
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import {
+  extractOkxDetails,
+  isValidSnapshotFile,
+  pickLiquidState,
+  sumOkxOrders,
+  type SnapshotFile,
+} from "../../../lib/liquidation-fallback";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -10,18 +19,37 @@ export const revalidate = 0;
 // NOT hard dependencies here; OKX + Liquid State cover the same signal.
 //
 // Liquid State is a single free feed, so it must never be a single point of
-// failure for the liquidations panel / alert leg: the route keeps the last
-// successful payload in memory and, when the live fetch fails (after one
-// retry), serves that last-good payload with explicit stale markers
-// (stale=true, lastGoodAt, ageSec). Numbers are never extrapolated or
-// invented — a stale payload is the feed's own last real reading, labelled
-// with its age. Only when no reading has ever succeeded does the panel get
-// liquidStateError.
+// failure for the liquidations panel / alert leg. The fallback chain is:
+//   1. live fetch (2 attempts),
+//   2. in-memory last-good reading,
+//   3. persistent snapshot file public/last-good.json (refreshed every
+//      10 min by .github/workflows/last-good.yml; survives cold starts),
+//   4. liquidStateError — only when no reading has ever succeeded.
+// Every served stale reading is labelled (stale=true, lastGoodAt, ageSec,
+// source). Numbers are never extrapolated or invented — a stale payload is
+// the feed's own last real reading, labelled with its age.
+//
+// Second liquidation source: OKX public liquidation-orders (no key).
+// Verified live 8 Dec 2026: the endpoint does NOT accept `instId`
+// (HTTP 400, code 50015); the working form is instType=SWAP + uly=SOL-USD
+// (BTC-USD / ETH-USD) + state=filled, returning data[0].details with
+// bkPx/sz per order. One page per asset covers only the recent filled
+// orders (~16-22h back at probe time), so the aggregation is labelled
+// "OKX only — partial coverage" with ordersCount + observed window —
+// it is NOT global liquidations and must never be presented as such.
+// LS_API_URL exists only so the LS-dead fallback can be simulated in
+// tests/staging; production uses the default Liquid State URL.
 
 type LsPayload = Record<string, unknown>;
 
+const LS_URL =
+  process.env.LS_API_URL ??
+  "https://www.liquidstate.tech/api/agent/market-state";
+
 let okxCache: { at: number; rows: Record<string, unknown>[] } | null = null;
 let lsLastGood: { at: number; data: LsPayload } | null = null;
+let snapshotCache: { at: number; snapshot: SnapshotFile | null } | null = null;
+let okxLiqCache: { at: number; data: Record<string, unknown> } | null = null;
 
 async function fetchJson(url: string, ms = 8000) {
   const ctl = new AbortController();
@@ -122,9 +150,7 @@ async function getLiquidState(): Promise<{
   let lastErr: unknown = null;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const ls = await fetchJson(
-        "https://www.liquidstate.tech/api/agent/market-state"
-      );
+      const ls = await fetchJson(LS_URL);
       const data = shapeLs(ls);
       lsLastGood = { at: Date.now(), data };
       return { data: { ...data, stale: false, ageSec: 0 } };
@@ -135,19 +161,101 @@ async function getLiquidState(): Promise<{
       }
     }
   }
-  // Live feed failed twice: fall back to the last good reading, labelled.
-  if (lsLastGood) {
-    const ageSec = Math.round((Date.now() - lsLastGood.at) / 1000);
-    return {
-      data: {
-        ...lsLastGood.data,
-        stale: true,
-        ageSec,
-        lastGoodAt: new Date(lsLastGood.at).toISOString(),
-      },
-    };
+  // Live feed failed twice: in-memory last-good, then the persistent
+  // snapshot file, both labelled stale. Only when all three are empty
+  // does the panel get an error instead of a number.
+  const snapshot = await readPersistentLastGood();
+  return pickLiquidState({
+    live: null,
+    memory: lsLastGood,
+    snapshot: snapshot
+      ? { at: Date.parse(snapshot.fetchedAt), data: shapeLs(snapshot.data) }
+      : null,
+    now: Date.now(),
+    error: String(lastErr),
+  });
+}
+
+// Persistent last-good snapshot: public/last-good.json is deployed with
+// the app (it lives in public/, refreshed every 10 min by the GitHub
+// Action). Re-read at most once a minute so a fresh snapshot commit is
+// picked up without a restart. A corrupt file parses to null, never to
+// a served number.
+async function readPersistentLastGood(): Promise<SnapshotFile | null> {
+  if (snapshotCache && Date.now() - snapshotCache.at < 60_000) {
+    return snapshotCache.snapshot;
   }
-  return { error: String(lastErr) };
+  let snapshot: SnapshotFile | null = null;
+  try {
+    const raw = await fs.readFile(
+      path.join(process.cwd(), "public", "last-good.json"),
+      "utf8"
+    );
+    const parsed: unknown = JSON.parse(raw);
+    if (isValidSnapshotFile(parsed)) snapshot = parsed;
+  } catch {
+    snapshot = null;
+  }
+  snapshotCache = { at: Date.now(), snapshot };
+  return snapshot;
+}
+
+const OKX_LIQ = [
+  { symbol: "SOL", uly: "SOL-USD" },
+  { symbol: "BTC", uly: "BTC-USD" },
+  { symbol: "ETH", uly: "ETH-USD" },
+];
+
+// Second liquidation source: OKX public liquidation-orders. Sums sz*bkPx
+// over the single page of recent filled orders per asset. OKX failures
+// never block the Liquid State leg — they surface as
+// okxLiquidationsError and the field is omitted.
+async function getOkxLiquidations(): Promise<{
+  data?: Record<string, unknown>;
+  error?: string;
+}> {
+  if (okxLiqCache && Date.now() - okxLiqCache.at < 60_000) {
+    return { data: okxLiqCache.data };
+  }
+  const perAsset: Record<string, unknown> = {};
+  let totalUsd = 0;
+  let anyOk = false;
+  let lastErr = "";
+  await Promise.all(
+    OKX_LIQ.map(async ({ symbol, uly }) => {
+      try {
+        const j = await fetchJson(
+          `https://www.okx.com/api/v5/public/liquidation-orders?instType=SWAP&uly=${uly}&state=filled`
+        );
+        const details = extractOkxDetails(j);
+        if (!details) {
+          throw new Error("unexpected OKX liquidation response shape");
+        }
+        const s = sumOkxOrders(details);
+        perAsset[symbol] = {
+          totalUsd: s.totalUsd,
+          ordersCount: s.ordersCount,
+          windowStart: s.windowStart,
+          windowEnd: s.windowEnd,
+        };
+        totalUsd += s.totalUsd;
+        anyOk = true;
+      } catch (e) {
+        lastErr = String(e);
+      }
+    })
+  );
+  if (!anyOk) return { error: lastErr || "OKX liquidation fetch failed" };
+  const data: Record<string, unknown> = {
+    totalUsd,
+    perAsset,
+    asOf: new Date().toISOString(),
+    venue: "OKX",
+    coverage:
+      "OKX only — partial coverage (single page of recent filled orders per asset, not global liquidations)",
+  };
+  okxLiqCache = { at: Date.now(), data };
+  return { data };
 }
 
 export async function GET() {
@@ -156,11 +264,16 @@ export async function GET() {
     sources: [
       "OKX public REST (funding-rate, open-interest)",
       "Liquid State free agent API (liquidstate.tech/api/agent/market-state)",
+      "OKX public liquidation-orders (second liquidation source, OKX-only)",
+      "persistent last-good snapshot (public/last-good.json, Liquid State's own last reading)",
     ],
   };
   out.okx = await getOkx();
   const ls = await getLiquidState();
   if (ls.data) out.liquidState = ls.data;
   else out.liquidStateError = ls.error;
+  const okxLiq = await getOkxLiquidations();
+  if (okxLiq.data) out.okxLiquidations24h = okxLiq.data;
+  else out.okxLiquidationsError = okxLiq.error;
   return NextResponse.json(out);
 }
