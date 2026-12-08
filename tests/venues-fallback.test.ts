@@ -10,6 +10,8 @@ import {
   isValidSnapshotFile,
   mergeVenuesPayload,
   pickLiquidState,
+  shapeLs,
+  snapshotToLiquidState,
   sumOkxOrders,
 } from "../lib/liquidation-fallback.ts";
 
@@ -131,6 +133,76 @@ test("mergeVenuesPayload: fresh payload wins; no previous reading -> pass throug
   const empty = { liquidStateError: "boom" };
   assert.equal(mergeVenuesPayload(null, empty), empty);
   assert.equal(mergeVenuesPayload({ okx: [] }, empty), empty);
+});
+
+test("snapshotToLiquidState: valid snapshot -> shaped first-paint payload, stale + honest age", () => {
+  const snap = {
+    fetchedAt: "2026-12-08T02:35:33.101Z",
+    source: "https://www.liquidstate.tech/api/agent/market-state",
+    data: {
+      as_of: "2026-12-08T02:35:34.076Z",
+      citation: "Liquid State, liquidstate.tech/data, as of 2026-12-08T02:35:34.076Z.",
+      regime: { label: "Neutral" },
+      assets: [
+        { symbol: "SOL", lastPrice: 59.65, fundingRatePct: 0.0052, openInterestUsd: 158063816, longAccountPct: 75.1, nextFundingTime: 1796745600000 },
+      ],
+      liq24h: { totalNotional: 3707769, longPct: 34, topAsset: "ETH" },
+    },
+  };
+  const now = Date.parse("2026-12-08T02:45:33.101Z"); // exactly 10 min later
+  const ls = snapshotToLiquidState(snap, now);
+  assert.ok(ls);
+  assert.equal(ls.stale, true);
+  assert.equal(ls.source, "snapshot");
+  assert.equal(ls.ageSec, 600);
+  assert.equal(ls.lastGoodAt, "2026-12-08T02:35:33.101Z");
+  assert.equal(ls.regime, "Neutral");
+  assert.equal(
+    (ls.liquidations24h as { totalUsd: number }).totalUsd,
+    3707769
+  );
+  assert.equal(
+    (ls.liquidations24h as { topAsset: string }).topAsset,
+    "ETH"
+  );
+  assert.equal(
+    (ls.assets as { symbol: string }[])[0].symbol,
+    "SOL"
+  );
+});
+
+test("snapshotToLiquidState: invalid snapshot -> null, never invented numbers", () => {
+  assert.equal(snapshotToLiquidState(null, NOW), null);
+  assert.equal(snapshotToLiquidState({ fetchedAt: "nope", source: "x", data: {} }, NOW), null);
+  assert.equal(
+    snapshotToLiquidState(
+      { fetchedAt: "2026-12-08T02:35:33.101Z", source: "x", data: { assets: [], liq24h: { totalNotional: 1 } } },
+      NOW
+    ),
+    null
+  );
+});
+
+test("shapeLs: raw LS payload shapes exactly like the route served", () => {
+  const shaped = shapeLs({
+    as_of: "2026-12-08T02:35:34.076Z",
+    citation: "c",
+    regime: { label: "Neutral" },
+    assets: [
+      { symbol: "BTC", lastPrice: 47386.8, fundingRatePct: -0.00127, openInterestUsd: 1564513242, longAccountPct: 66.9, nextFundingTime: 1796745600000 },
+    ],
+    liq24h: { totalNotional: 3707769, longPct: 34, topAsset: "ETH" },
+  });
+  assert.equal(shaped.asOf, "2026-12-08T02:35:34.076Z");
+  assert.equal(shaped.regime, "Neutral");
+  assert.equal(
+    (shaped.liquidations24h as { totalUsd: number }).totalUsd,
+    3707769
+  );
+  const btc = (shaped.assets as Record<string, unknown>[])[0];
+  assert.equal(btc.symbol, "BTC");
+  assert.equal(btc.price, 47386.8);
+  assert.equal(btc.change24hPct, null);
 });
 
 test("committed snapshot file public/last-good.json is valid", async () => {

@@ -5,6 +5,7 @@ import {
   extractOkxDetails,
   isValidSnapshotFile,
   pickLiquidState,
+  shapeLs,
   sumOkxOrders,
   type SnapshotFile,
 } from "../../../lib/liquidation-fallback";
@@ -114,38 +115,6 @@ async function getOkx(): Promise<Record<string, unknown>[]> {
   );
   okxCache = { at: Date.now(), rows };
   return rows;
-}
-
-function shapeLs(ls: Record<string, any>): LsPayload {
-  // Verified shape (6 Dec 2026): assets[] have lastPrice,
-  // fundingRatePct (percent per 8h), openInterestUsd, longAccountPct;
-  // liquidations are a market total in liq24h, not per asset.
-  return {
-    asOf: ls?.as_of ?? null,
-    citation: ls?.citation ?? null,
-    regime: ls?.regime?.label ?? null,
-    liquidations24h: ls?.liq24h
-      ? {
-          totalUsd: ls.liq24h.totalNotional ?? null,
-          longPct: ls.liq24h.longPct ?? null,
-          topAsset: ls.liq24h.topAsset ?? null,
-        }
-      : null,
-    assets: (ls?.assets ?? []).map((a: Record<string, unknown>) => ({
-      symbol: a.symbol,
-      price: a.lastPrice ?? null,
-      change24hPct: null,
-      fundingRate8hPct:
-        a.fundingRatePct != null ? Number(a.fundingRatePct) : null,
-      openInterestUsd:
-        a.openInterestUsd != null ? Number(a.openInterestUsd) : null,
-      longAccountPct:
-        a.longAccountPct != null ? Number(a.longAccountPct) : null,
-      nextFundingTime: a.nextFundingTime
-        ? new Date(Number(a.nextFundingTime)).toISOString()
-        : null,
-    })),
-  };
 }
 
 async function getLiquidState(): Promise<{

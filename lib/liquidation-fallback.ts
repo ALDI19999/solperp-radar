@@ -65,6 +65,64 @@ export interface LastGoodReading {
   data: Record<string, unknown>; // already-shaped liquidState payload
 }
 
+// Shape a raw Liquid State payload into the liquidState leg the panel
+// renders. Moved here from app/api/venues/route.ts so the server page
+// wrapper can shape the bundled snapshot for first paint with the exact
+// same code the route uses (one source of truth, no drift).
+// Verified shape (6 Dec 2026): assets[] have lastPrice, fundingRatePct
+// (percent per 8h), openInterestUsd, longAccountPct; liquidations are a
+// market total in liq24h, not per asset.
+export function shapeLs(ls: Record<string, any>): Record<string, unknown> {
+  return {
+    asOf: ls?.as_of ?? null,
+    citation: ls?.citation ?? null,
+    regime: ls?.regime?.label ?? null,
+    liquidations24h: ls?.liq24h
+      ? {
+          totalUsd: ls.liq24h.totalNotional ?? null,
+          longPct: ls.liq24h.longPct ?? null,
+          topAsset: ls.liq24h.topAsset ?? null,
+        }
+      : null,
+    assets: (ls?.assets ?? []).map((a: Record<string, unknown>) => ({
+      symbol: a.symbol,
+      price: a.lastPrice ?? null,
+      change24hPct: null,
+      fundingRate8hPct:
+        a.fundingRatePct != null ? Number(a.fundingRatePct) : null,
+      openInterestUsd:
+        a.openInterestUsd != null ? Number(a.openInterestUsd) : null,
+      longAccountPct:
+        a.longAccountPct != null ? Number(a.longAccountPct) : null,
+      nextFundingTime: a.nextFundingTime
+        ? new Date(Number(a.nextFundingTime)).toISOString()
+        : null,
+    })),
+  };
+}
+
+// Build the first-paint liquidState payload from the bundled snapshot
+// (public/last-good.json): the shaped reading, labelled stale with its
+// honest age. Returns null when the snapshot is missing/invalid — the
+// panel then renders its "unavailable" note, exactly as before. Never
+// invents numbers: only the snapshot's own last real reading is served.
+export function snapshotToLiquidState(
+  snapshot: unknown,
+  now: number
+): Record<string, unknown> | null {
+  if (!isValidSnapshotFile(snapshot)) return null;
+  const picked = pickLiquidState({
+    live: null,
+    memory: null,
+    snapshot: {
+      at: Date.parse(snapshot.fetchedAt),
+      data: shapeLs(snapshot.data),
+    },
+    now,
+  });
+  return picked.data ?? null;
+}
+
 export interface SnapshotFile {
   fetchedAt: string; // ISO timestamp of the fetch
   source: string;
