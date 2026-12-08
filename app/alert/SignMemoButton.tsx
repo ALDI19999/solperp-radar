@@ -8,11 +8,12 @@
 import { useState } from "react";
 import { Transaction } from "@solana/web3.js";
 
+type PublicKeyLike = string | { toBase58?: () => string; toString(): string };
 type WalletProvider = {
   isPhantom?: boolean;
   isSolflare?: boolean;
-  publicKey?: { toString(): string } | null;
-  connect: () => Promise<{ publicKey: { toString(): string } }>;
+  publicKey?: PublicKeyLike | null;
+  connect: () => Promise<{ publicKey?: PublicKeyLike } | boolean | undefined>;
   signAndSendTransaction: (
     tx: Transaction
   ) => Promise<{ signature: string } | string>;
@@ -73,8 +74,13 @@ export default function SignMemoButton({
     setBusy(true);
     try {
       setStatus("Connecting wallet…");
-      const { publicKey } = await provider.connect();
-      const account = publicKey.toString();
+      const resp = await provider.connect();
+      const pk =
+        (resp && typeof resp === "object" ? resp.publicKey : undefined) ??
+        provider.publicKey;
+      if (!pk) throw new Error("Public key tidak ditemukan dari wallet");
+      const account =
+        typeof pk === "string" ? pk : (pk.toBase58?.() ?? pk.toString());
       setStatus("Building Memo transaction…");
       const res = await fetch(
         `/api/actions/alert?cluster=${cluster}&wallet=${encodeURIComponent(watch)}&threshold=${threshold}`,
