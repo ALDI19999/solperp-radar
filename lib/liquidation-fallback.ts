@@ -38,7 +38,16 @@ export function mergeVenuesPayload(
   cycleSec = 15
 ): Record<string, unknown> {
   const nextLs = next.liquidState as Record<string, unknown> | undefined;
-  if (nextLs?.liquidations24h) return next;
+  const nextLiq = nextLs?.liquidations24h as
+    | { totalUsd?: unknown }
+    | undefined;
+  // A live reading counts as a replacement ONLY when it carries a real
+  // liquidation total. Since 8 Dec 2026 the Liquid State feed answers
+  // live with liq24h {available:false} -> totalUsd null; accepting that
+  // object wholesale used to blank the panel to "—" right after the
+  // $4.1M first-paint snapshot, with the stale label gone. Keep the last
+  // good reading (labelled stale, aged one cycle) instead.
+  if (typeof nextLiq?.totalUsd === "number" && Number.isFinite(nextLiq.totalUsd)) return next;
   const prevLs = prev?.liquidState as Record<string, unknown> | undefined;
   if (!prevLs?.liquidations24h) return next;
   const prevAge =

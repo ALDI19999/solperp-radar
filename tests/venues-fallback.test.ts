@@ -125,6 +125,43 @@ test("mergeVenuesPayload: stale reading ages by one cycle per failed payload", (
   assert.equal(ls.lastGoodAt, "2026-12-07T23:40:58.787Z");
 });
 
+test("mergeVenuesPayload: live payload with null liquidation total keeps last good reading (LS liq24h unavailable, 8 Dec 2026)", () => {
+  const prev = {
+    okx: [],
+    liquidState: {
+      asOf: "2026-12-08T02:45:52.466Z",
+      liquidations24h: { totalUsd: 4116957, longPct: 30, topAsset: "BTC" },
+      regime: "Neutral",
+      stale: true,
+      ageSec: 20131,
+      source: "snapshot",
+      lastGoodAt: "2026-12-08T02:45:51.505Z",
+    },
+  };
+  const next = {
+    okx: [{ symbol: "SOL" }],
+    liquidState: {
+      asOf: "2026-12-08T08:22:03.291Z",
+      liquidations24h: { totalUsd: null, longPct: null, topAsset: null },
+      regime: "Neutral",
+      stale: false,
+      ageSec: 0,
+      source: "live",
+    },
+  };
+  const merged = mergeVenuesPayload(prev, next);
+  const ls = merged.liquidState as Record<string, unknown>;
+  assert.equal(
+    (ls.liquidations24h as { totalUsd: number }).totalUsd,
+    4116957
+  );
+  assert.equal(ls.stale, true);
+  assert.equal(ls.ageSec, 20146); // one 15s refresh cycle older
+  assert.equal(ls.source, "snapshot");
+  assert.equal(ls.lastGoodAt, "2026-12-08T02:45:51.505Z");
+  assert.equal((merged.okx as unknown[]).length, 1); // fresh legs kept
+});
+
 test("mergeVenuesPayload: fresh payload wins; no previous reading -> pass through", () => {
   const fresh = {
     liquidState: { liquidations24h: { totalUsd: 123456 }, stale: false, ageSec: 0 },

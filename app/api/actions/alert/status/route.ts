@@ -39,13 +39,32 @@ async function statusCard(address: string): Promise<NextResponse> {
     return actionError("Enter a valid Solana wallet address.");
   }
   try {
-    const conn = new Connection(clusterApiUrl("devnet"), "confirmed");
-    const sub = await findAlertSubscription(conn, address);
+    const sub = await readSubscription(address);
     return actionJson(alertStatusMetadata(sub, address));
   } catch (e) {
     console.error("[actions/alert/status] devnet read failed", e);
     return actionError("Devnet RPC is unreachable right now. Try again in a moment.", 500);
   }
+}
+
+// api.devnet.solana.com refused every status read from Vercel on 8 Dec 2026
+// (HTTP 500 x3, while the same RPC answers getHealth from elsewhere), so a
+// second public devnet RPC is tried before giving up. No key needed either
+// way; the fallback only runs when the primary throws.
+const FALLBACK_DEVNET_RPC = "https://rpc.ankr.com/solana_devnet";
+
+async function readSubscription(address: string) {
+  const urls = [clusterApiUrl("devnet"), FALLBACK_DEVNET_RPC];
+  let lastErr: unknown = null;
+  for (const url of urls) {
+    try {
+      const conn = new Connection(url, "confirmed");
+      return await findAlertSubscription(conn, address);
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr;
 }
 
 export async function GET(req: Request): Promise<NextResponse> {
