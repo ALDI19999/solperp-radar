@@ -76,6 +76,31 @@ export function mergeVenuesPayload(
   };
 }
 
+
+// Merge a live Liquid State payload whose liq24h leg is unavailable with
+// the last good liquidation reading. Fresh assets/funding/regime/asOf stay
+// live; only liquidations24h is retained and explicitly labelled stale.
+export function mergeLiquidStateReading(
+  fresh: Record<string, unknown>,
+  fallback: Record<string, unknown>
+): Record<string, unknown> {
+  const lastGoodAt =
+    (fallback.lastGoodAt as string | undefined) ??
+    (fallback.asOf as string | undefined) ??
+    null;
+  return {
+    ...fallback,
+    ...fresh,
+    liquidations24h: fallback.liquidations24h,
+    stale: true,
+    ageSec: fallback.ageSec,
+    source: fallback.source,
+    liquidationSource: fallback.source,
+    liquidationAsOf: lastGoodAt,
+    lastGoodAt,
+  };
+}
+
 export interface LastGoodReading {
   at: number; // epoch ms of the reading
   data: Record<string, unknown>; // already-shaped liquidState payload

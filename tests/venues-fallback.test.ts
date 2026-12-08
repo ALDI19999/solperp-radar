@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import {
   extractOkxDetails,
   isValidSnapshotFile,
+  mergeLiquidStateReading,
   mergeVenuesPayload,
   pickLiquidState,
   shapeLs,
@@ -341,4 +342,34 @@ test("OKX extraction: rejects non-zero code and missing details", () => {
   assert.equal(extractOkxDetails({ code: "0", data: [{ instId: "SOL-USD-SWAP" }] }), null);
   assert.equal(extractOkxDetails(null), null);
   assert.equal(extractOkxDetails({ code: 0, data: [{ details: [] }] })?.length, 0);
+});
+
+test("mergeLiquidStateReading: fresh funding wins, stale liquidation leg retained", () => {
+  const merged = mergeLiquidStateReading(
+    {
+      asOf: "2026-12-08T09:39:00Z",
+      regime: "Risk-on",
+      assets: [{ symbol: "SOL", fundingRate8hPct: 0.01 }],
+      liquidations24h: { totalUsd: null },
+      stale: false,
+      ageSec: 0,
+      source: "live",
+    },
+    {
+      asOf: "2026-12-08T02:45:51Z",
+      regime: "Neutral",
+      assets: [{ symbol: "SOL", fundingRate8hPct: 0.001 }],
+      liquidations24h: { totalUsd: 4116957 },
+      stale: true,
+      ageSec: 24789,
+      source: "snapshot",
+      lastGoodAt: "2026-12-08T02:45:51Z",
+    }
+  );
+  assert.equal(merged.asOf, "2026-12-08T09:39:00Z");
+  assert.equal(merged.regime, "Risk-on");
+  assert.equal((merged.assets as { fundingRate8hPct: number }[])[0].fundingRate8hPct, 0.01);
+  assert.equal((merged.liquidations24h as { totalUsd: number }).totalUsd, 4116957);
+  assert.equal(merged.stale, true);
+  assert.equal(merged.liquidationAsOf, "2026-12-08T02:45:51Z");
 });

@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   extractOkxDetails,
   isValidSnapshotFile,
+  mergeLiquidStateReading,
   pickLiquidState,
   shapeLs,
   sumOkxOrders,
@@ -126,15 +127,41 @@ async function getLiquidState(): Promise<{
   error?: string;
 }> {
   // Fresh enough: reuse the last good reading inside the cache window.
-  if (lsLastGood && Date.now() - lsLastGood.at < 30_000) {
+  const memoryLiq = lsLastGood?.data.liquidations24h as
+    | { totalUsd?: unknown }
+    | undefined;
+  if (
+    lsLastGood &&
+    typeof memoryLiq?.totalUsd === "number" &&
+    Number.isFinite(memoryLiq.totalUsd) &&
+    Date.now() - lsLastGood.at < 30_000
+  ) {
     return { data: { ...lsLastGood.data, stale: false, ageSec: 0 } };
   }
   let lastErr: unknown = null;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const ls = await fetchJson(LS_URL);
-      const data = { ...shapeLs(ls), source: "live" };
-      lsLastGood = { at: Date.now(), data };
+      const data: Record<string, unknown> = { ...shapeLs(ls), source: "live" };
+      const liq = data.liquidations24h as { totalUsd?: unknown } | null;
+      if (typeof liq?.totalUsd === "number" && Number.isFinite(liq.totalUsd)) {
+        lsLastGood = { at: Date.now(), data };
+        return { data: { ...data, stale: false, ageSec: 0 } };
+      }
+      // Feed is live for assets/funding but liq24h is unavailable: keep
+      // those fresh fields and retain only the last good liquidation leg.
+      const snapshot = await readPersistentLastGood();
+      const fallback = pickLiquidState({
+        live: null,
+        memory: lsLastGood,
+        snapshot: snapshot
+          ? { at: Date.parse(snapshot.fetchedAt), data: shapeLs(snapshot.data) }
+          : null,
+        now: Date.now(),
+      });
+      if (fallback.data) {
+        return { data: mergeLiquidStateReading(data, fallback.data) };
+      }
       return { data: { ...data, stale: false, ageSec: 0 } };
     } catch (e) {
       lastErr = e;
