@@ -32,6 +32,10 @@ devnet Memo tx
 (slot 530,649,011) — labelled devnet, not mainnet. No mainnet human
 signature is claimed until one is actually signed and read back.
 
+**Live Mainnet Proof (Tx Hash):** _pending the builder's own mainnet
+Memo signature — this slot is filled only with a verified signature and
+explorer read-back, never a bot transaction._
+
 **Roadmap (not live, not claimed):** push/email delivery for alerts,
 more venues and markets, historical risk charts, and a hosted indexer
 fallback if public RPC limits bite.
