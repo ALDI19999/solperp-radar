@@ -10,11 +10,13 @@ import {
   ALERT_DEFAULT_THRESHOLD,
   ALERT_MEMO_PROGRAM_ID,
   ALERT_THRESHOLDS,
+  MAINNET_MEMO_DISCLOSURE,
   alertActionMetadata,
   alertStatusMetadata,
   buildAlertMemo,
   buildAlertTransaction,
   extractMemoFromLogs,
+  extractMemoFromSignatureMemo,
   isValidPubkey,
   parseAlertMemo,
   parseThreshold,
@@ -49,6 +51,14 @@ test("threshold param: null/empty -> default, valid -> value, junk -> null", () 
   assert.equal(parseThreshold("123"), null);
   assert.equal(parseThreshold("abc"), null);
   assert.equal(parseThreshold("250000.5"), null);
+  // Negative / NaN / extreme / coerced forms are rejected, never clamped.
+  assert.equal(parseThreshold("-100000"), null);
+  assert.equal(parseThreshold("NaN"), null);
+  assert.equal(parseThreshold("Infinity"), null);
+  assert.equal(parseThreshold("999999999999999999999"), null);
+  assert.equal(parseThreshold("1e6"), null);
+  assert.equal(parseThreshold(" 250000 "), null);
+  assert.equal(parseThreshold("+250000"), null);
 });
 
 test("pubkey validation: real address passes, junk fails", () => {
@@ -75,14 +85,25 @@ test("action metadata: shape a Blink client needs", () => {
   assert.match(m.title, /SolPerp Radar/);
   assert.ok(m.icon.startsWith("https://solperp-radar.vercel.app/"));
   assert.ok(m.icon.endsWith(".png"));
-  assert.match(m.description, /devnet/);
-  assert.match(m.description, /no funds move/i);
+  // Default card is mainnet-beta, with the exact prominent disclosure.
+  assert.ok(m.description.startsWith(MAINNET_MEMO_DISCLOSURE));
+  assert.match(m.description, /Mainnet-Beta mode \(default\)/);
+  assert.match(m.description, /0 SOL transferred/);
+  assert.match(m.description, /~0\.000005 SOL network fee/);
+  assert.match(m.description, /Devnet free test mode available/);
   assert.equal(m.label, "Subscribe");
   const action = m.links.actions[0];
   assert.equal(
     action.href,
-    "https://solperp-radar.vercel.app/api/actions/alert?wallet={wallet}&threshold={threshold}"
+    "https://solperp-radar.vercel.app/api/actions/alert?cluster=mainnet-beta&wallet={wallet}&threshold={threshold}"
   );
+  // The free devnet test mode is offered as the second action.
+  const devnet = m.links.actions[1];
+  assert.equal(
+    devnet.href,
+    "https://solperp-radar.vercel.app/api/actions/alert?cluster=devnet&wallet={wallet}&threshold={threshold}"
+  );
+  assert.match(devnet.label, /Devnet free test/);
   const wallet = action.parameters.find((p) => p.name === "wallet");
   assert.ok(wallet && wallet.required === true);
   assert.equal(wallet.pattern, "^[1-9A-HJ-NP-Za-km-z]{32,44}$");
@@ -117,6 +138,12 @@ test("transaction: one Memo instruction, exact bytes, feePayer = account", () =>
   const ix = decoded.instructions[0];
   assert.equal(ix.programId.toBase58(), ALERT_MEMO_PROGRAM_ID);
   assert.equal(ix.data.toString("utf8"), buildAlertMemo(WATCH, 250_000));
+  // 0 SOL transferred: no account keys, no System Program instruction.
+  assert.equal(ix.keys.length, 0);
+  assert.notEqual(
+    ix.programId.toBase58(),
+    "11111111111111111111111111111111"
+  );
   assert.equal(decoded.feePayer?.toBase58(), payer);
   assert.equal(decoded.recentBlockhash, blockhash);
 });
@@ -155,8 +182,10 @@ test("status metadata: found subscription is quoted, missing one is honest", () 
       threshold: 250_000,
       signature: "5abcDEF1234567890abcdef1234567890abcdef1234567890abcdef12",
       slot: 478759832,
+      cluster: "mainnet-beta",
     },
-    WATCH
+    WATCH,
+    "mainnet-beta"
   ) as {
     title: string;
     description: string;
@@ -166,12 +195,29 @@ test("status metadata: found subscription is quoted, missing one is honest", () 
   assert.match(withSub.description, /\$250,000/);
   assert.match(withSub.description, /5abcDEF1/);
   assert.match(withSub.description, /478759832/);
+  assert.match(withSub.description, /Mainnet-Beta/);
+  assert.ok(withSub.description.includes(MAINNET_MEMO_DISCLOSURE));
+  // Clickable explorer links for the found Memo signature (mainnet form).
+  const solscan = withSub.links.actions.find((a) => a.label === "View Memo on Solscan");
+  assert.ok(solscan);
+  assert.equal(
+    solscan.href,
+    "https://solscan.io/tx/5abcDEF1234567890abcdef1234567890abcdef1234567890abcdef12"
+  );
+  const explorer = withSub.links.actions.find(
+    (a) => a.label === "View Memo on Solana Explorer"
+  );
+  assert.ok(explorer);
+  assert.equal(
+    explorer.href,
+    "https://explorer.solana.com/tx/5abcDEF1234567890abcdef1234567890abcdef1234567890abcdef12"
+  );
   // Status-card linked action must be absolute (same as the main action href).
-  const subscribe = withSub.links.actions.find((a) => a.label === "Subscribe to alerts");
+  const subscribe = withSub.links.actions.find((a) => a.label.startsWith("Subscribe"));
   assert.ok(subscribe);
   assert.equal(
     subscribe.href,
-    "https://solperp-radar.vercel.app/api/actions/alert?wallet={wallet}&threshold={threshold}"
+    "https://solperp-radar.vercel.app/api/actions/alert?cluster=mainnet-beta&wallet={wallet}&threshold={threshold}"
   );
   const openRadar = withSub.links.actions.find((a) => a.label === "Open the Radar");
   assert.ok(openRadar);
@@ -184,10 +230,49 @@ test("status metadata: found subscription is quoted, missing one is honest", () 
   };
   assert.match(without.title, /No alert subscription yet/);
   assert.match(without.description, /No alert subscription found yet/);
-  const subscribeEmpty = without.links.actions.find((a) => a.label === "Subscribe to alerts");
+  const subscribeEmpty = without.links.actions.find((a) => a.label.startsWith("Subscribe"));
   assert.ok(subscribeEmpty);
   assert.equal(
     subscribeEmpty.href,
-    "https://solperp-radar.vercel.app/api/actions/alert?wallet={wallet}&threshold={threshold}"
+    "https://solperp-radar.vercel.app/api/actions/alert?cluster=mainnet-beta&wallet={wallet}&threshold={threshold}"
   );
+  // No signature found -> no explorer links are invented.
+  assert.equal(
+    without.links.actions.some((a) => a.href.includes("solscan.io/tx/")),
+    false
+  );
+});
+
+test("devnet metadata + status: free test mode, devnet explorer links", () => {
+  const m = alertActionMetadata("devnet") as {
+    description: string;
+    links: { actions: Array<{ label: string; href: string }> };
+  };
+  assert.match(m.description, /Devnet free test mode/);
+  assert.ok(m.description.includes(MAINNET_MEMO_DISCLOSURE));
+  assert.match(m.links.actions[0].href, /cluster=devnet/);
+  assert.match(m.links.actions[1].href, /cluster=mainnet-beta/);
+
+  const sig = "5abcDEF1234567890abcdef1234567890abcdef1234567890abcdef12";
+  const st = alertStatusMetadata(
+    { wallet: WATCH, market: "SOL", threshold: 100_000, signature: sig, slot: 1, cluster: "devnet" },
+    WATCH,
+    "devnet"
+  ) as { description: string; links: { actions: Array<{ label: string; href: string }> } };
+  assert.match(st.description, /Devnet \(free test\)/);
+  const solscan = st.links.actions.find((a) => a.label === "View Memo on Solscan");
+  assert.equal(solscan?.href, `https://solscan.io/tx/${sig}?cluster=devnet`);
+  const explorer = st.links.actions.find(
+    (a) => a.label === "View Memo on Solana Explorer"
+  );
+  assert.equal(explorer?.href, `https://explorer.solana.com/tx/${sig}?cluster=devnet`);
+});
+
+test("signature memo field: RPC '[len] text' form is unwrapped", () => {
+  const memo = buildAlertMemo(WATCH, 250_000);
+  assert.equal(extractMemoFromSignatureMemo(`[${memo.length}] ${memo}`), memo);
+  assert.equal(extractMemoFromSignatureMemo(memo), memo);
+  assert.equal(extractMemoFromSignatureMemo(null), null);
+  assert.equal(extractMemoFromSignatureMemo(undefined), null);
+  assert.equal(extractMemoFromSignatureMemo(""), null);
 });

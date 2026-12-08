@@ -11,7 +11,13 @@ const nextConfig = {
           "Content-Type, Authorization, Content-Encoding, Accept-Encoding, X-Accept-Action-Version, X-Accept-Blockchain-Ids",
       },
       { key: "X-Action-Version", value: "2.4" },
-      { key: "X-Blockchain-Ids", value: "devnet" },
+      {
+        // Both clusters served (mainnet-beta default, ?cluster=devnet
+        // free test) — keep in sync with lib/clusters.ts X_BLOCKCHAIN_IDS.
+        key: "X-Blockchain-Ids",
+        value:
+          "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp,solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+      },
     ];
     return [
       { source: "/actions.json", headers: cors },

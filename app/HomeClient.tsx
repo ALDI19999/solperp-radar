@@ -11,9 +11,10 @@ import { mergeVenuesPayload } from "@/lib/liquidation-fallback";
 import {
   SAMPLE_WALLETS,
   alertHandoffPath,
-  parseWalletParam,
   shareableRiskPath,
+  walletParamState,
 } from "@/lib/samples";
+import { isValidSolanaAddress } from "@/lib/address";
 
 type AnyRec = Record<string, any>;
 
@@ -94,7 +95,22 @@ export default function HomeClient({
 
   const checkWallet = useCallback(async (addr: string) => {
     const a = addr.trim();
-    if (!a) return;
+    if (!a) {
+      setWalletErr(
+        "Enter a Solana wallet address first — or tap a 1-Click sample below."
+      );
+      return;
+    }
+    if (!isValidSolanaAddress(a)) {
+      // Clear local message, no doomed API call, no silent blank.
+      setWallet(a);
+      setWalletResult(null);
+      setWalletErr(
+        `"${a}" is not a valid Solana wallet address — paste a base58 ` +
+          `address (32–44 characters) or tap a 1-Click sample. No check was run.`
+      );
+      return;
+    }
     const requestId = ++walletRequestId.current;
     setWallet(a);
     setWalletLoading(true);
@@ -115,7 +131,8 @@ export default function HomeClient({
       if (!r.ok) throw new Error(j?.error || `HTTP ${r.status}`);
       if (requestId === walletRequestId.current) setWalletResult(j);
     } catch (e) {
-      if (requestId === walletRequestId.current) setWalletErr(String(e));
+      if (requestId === walletRequestId.current)
+        setWalletErr(e instanceof Error ? e.message : String(e));
     } finally {
       if (requestId === walletRequestId.current) setWalletLoading(false);
     }
@@ -129,11 +146,15 @@ export default function HomeClient({
     const l = Number(q.get("lev"));
     if (l >= 1 && l <= 50) setLev(l);
     if (q.get("size")) setSize(q.get("size") as string);
-    const w = parseWalletParam(q);
-    if (w) {
-      setWallet(w);
+    const w = walletParamState(q);
+    if (w.kind === "valid") {
+      setWallet(w.wallet);
       walletAutoRan.current = true;
-      checkWallet(w);
+      checkWallet(w.wallet);
+    } else if (w.kind === "invalid") {
+      // A shared link with a bad ?wallet= must say so, not load blank.
+      setWallet(w.raw);
+      setWalletErr(w.message);
     }
     calcHydrated.current = true;
   }, [checkWallet]);
@@ -455,7 +476,9 @@ export default function HomeClient({
       <p className="sub" style={{ marginTop: 8 }}>
         Want this on-chain?{" "}
         <a href="/alert">Subscribe to liquidation alerts as a Blink</a>{" "}
-        (Solana devnet — one signed Memo transaction, no funds move).
+        (Mainnet Memo record only — 0 SOL transferred, ~0.000005 SOL
+        network fee, no push/email delivery; Devnet free test mode
+        available).
       </p>
 
       <div className="card guide">
@@ -515,8 +538,10 @@ export default function HomeClient({
           </li>
           <li>
             Read-only &amp; non-custodial: no wallet connection, no signing,
-            no funds. The only transaction anywhere is the optional devnet
-            Memo Blink subscription.
+            no funds on this dashboard. The only transaction anywhere is the
+            optional Memo Blink subscription (mainnet-beta by default, 0 SOL
+            transferred, ~0.000005 SOL network fee; devnet free test mode
+            available).
           </li>
         </ul>
       </details>
@@ -1346,6 +1371,13 @@ export default function HomeClient({
           live oracle mark. Nothing is signed, nothing is sent — the address
           is only used for a public RPC read.
         </p>
+        <p className="note" style={{ marginTop: 6 }}>
+          <b>Cross-margin collateral is not valued.</b> Scores use a
+          per-position isolated-margin model; real cross-margin liquidation
+          depends on the account&apos;s total collateral, which this read
+          does not assess — a position past its closest-case liquidation
+          price is NOT necessarily liquidated.
+        </p>
         <div className="field">
           <label htmlFor="wallet-address">Solana wallet address</label>
           <input
@@ -1557,6 +1589,12 @@ export default function HomeClient({
                 </div>
               </>
             )}
+            <p className="note" style={{ marginTop: 10 }}>
+              <b>Cross-margin collateral is not valued</b> in this result —
+              including for the 1-Click samples. Real cross-margin
+              liquidation depends on the account&apos;s total collateral,
+              which this read does not assess.
+            </p>
             <p className="note" style={{ marginTop: 6 }}>
               This check lives in the page URL — anyone opening the shared
               link sees the same wallet&apos;s risk. Source: public Solana
@@ -1651,7 +1689,9 @@ export default function HomeClient({
         <p>
           <b>SolPerp Radar</b> — built during the Solana “Perps and
           Prediction Markets” hackathon (1–8 Dec 2026) by ALDI FERDIANSYAH.
-          Read-only: it never asks for a wallet, a key, or a signature.
+          Read-only dashboard: it never asks for a wallet, a key, or a
+          signature. The optional Blink Memo record is the one explicit
+          exception (0 SOL transferred).
         </p>
         <p>
           <b>Methodology.</b> Price: Pyth SOL/USD read on-chain from its

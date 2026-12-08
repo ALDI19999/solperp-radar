@@ -9,8 +9,13 @@ export const revalidate = 0;
 // route reads that wallet's Drift / Velocity User accounts from the public
 // mainnet RPC and scores each open perp position.
 //
-//   GET /api/wallet-risk?address=<base58>
+//   GET /api/wallet-risk?address=<base58>   (canonical parameter)
+//   GET /api/wallet-risk?wallet=<base58>    (accepted alias)
 //
+// Missing/invalid address on either spelling is a clean 400 JSON error,
+// never a 500: ?address=invalid and ?wallet=invalid both answer
+// { error: "address is not a valid Solana address …" } with status 400.
+
 // Per wallet, sub-accounts 0-2 are checked on both programs (one
 // getMultipleAccountsInfo round-trip, 12 accounts total):
 //   Velocity (live):  User accounts decoded with the Velocity IDL layout
@@ -39,6 +44,7 @@ import {
   type PositionFacts,
 } from "@/lib/user";
 import { withTimeout } from "@/lib/timeout";
+import { isValidSolanaAddress } from "@/lib/address";
 
 const RPC = "https://api.mainnet-beta.solana.com";
 const VELOCITY_PROGRAM = "vELoC1audYbSYVRXn1vPaV8Axoa9oU6BYmNGZZBDZ1P";
@@ -47,17 +53,21 @@ const SUBACCOUNTS = [0, 1, 2];
 const VEL_MARKETS = [0, 1, 2, 3, 4];
 
 export async function GET(req: Request) {
-  const address = new URL(req.url).searchParams.get("address") ?? "";
-  const { Connection, PublicKey } = await import("@solana/web3.js");
-  let authority: InstanceType<typeof PublicKey>;
-  try {
-    authority = new PublicKey(address);
-  } catch {
+  const params = new URL(req.url).searchParams;
+  // Canonical parameter is address=; wallet= is an accepted alias so a
+  // hand-typed ?wallet=invalid gets the same clean 400, not a surprise.
+  const address = params.get("address") || params.get("wallet") || "";
+  if (!isValidSolanaAddress(address)) {
     return NextResponse.json(
-      { error: "address is not a valid Solana address (base58, 32 bytes)" },
+      {
+        error:
+          "address is not a valid Solana address (base58, 32 bytes) — pass ?address=<base58>",
+      },
       { status: 400 }
     );
   }
+  const { Connection, PublicKey } = await import("@solana/web3.js");
+  const authority = new PublicKey(address);
 
   try {
     const conn = new Connection(RPC, "confirmed");

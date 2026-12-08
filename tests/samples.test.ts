@@ -8,6 +8,7 @@ import {
   alertHandoffPath,
   parseWalletParam,
   shareableRiskPath,
+  walletParamState,
   thresholdFromRiskScore,
 } from "../lib/samples.ts";
 import {
@@ -38,6 +39,23 @@ test("?wallet= parsing: valid passes, junk/absent -> null", () => {
   assert.equal(parseWalletParam("?wallet="), null);
   assert.equal(parseWalletParam(""), null);
   assert.equal(parseWalletParam("?side=long"), null);
+});
+
+test("?wallet= state: invalid link is classified, not silently dropped", () => {
+  assert.deepEqual(walletParamState(""), { kind: "absent" });
+  assert.deepEqual(walletParamState("?wallet="), { kind: "absent" });
+  const w = SAMPLE_WALLETS[0].address;
+  assert.deepEqual(walletParamState(`?wallet=${w}`), { kind: "valid", wallet: w });
+  const bad = walletParamState("?wallet=invalid-pubkey-123");
+  assert.equal(bad.kind, "invalid");
+  if (bad.kind === "invalid") {
+    assert.equal(bad.raw, "invalid-pubkey-123");
+    assert.match(bad.message, /not a valid Solana wallet address/);
+    assert.match(bad.message, /No check was run/);
+  }
+  // Base58-shaped but decoding past 32 bytes is invalid too.
+  assert.equal(walletParamState(`?wallet=${"z".repeat(44)}`).kind, "invalid");
+  assert.equal(parseWalletParam(`?wallet=${"z".repeat(44)}`), null);
 });
 
 test("shareable risk path round-trips through the parser", () => {
@@ -71,7 +89,10 @@ test("/alert handoff carries wallet + allowlisted threshold", () => {
 test("Solana Action headers: CORS + version + blockchain ids", () => {
   assert.equal(ACTION_HEADERS["Access-Control-Allow-Origin"], "*");
   assert.equal(ACTION_HEADERS["X-Action-Version"], "2.4");
-  assert.equal(ACTION_HEADERS["X-Blockchain-Ids"], "devnet");
+  assert.equal(
+    ACTION_HEADERS["X-Blockchain-Ids"],
+    "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp,solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"
+  );
   assert.match(ACTION_HEADERS["Access-Control-Allow-Methods"], /GET/);
   assert.match(ACTION_HEADERS["Access-Control-Allow-Methods"], /POST/);
   assert.match(
@@ -80,11 +101,13 @@ test("Solana Action headers: CORS + version + blockchain ids", () => {
   );
 });
 
-test("Blink metadata: icon, honest devnet/no-delivery copy, linked action", () => {
+test("Blink metadata: icon, mainnet disclosure, linked action", () => {
   const m = alertActionMetadata() as Record<string, any>;
   assert.match(m.icon, /^https:\/\/solperp-radar\.vercel\.app\/.+\.png$/);
-  assert.match(m.description, /devnet/i);
-  assert.match(m.description, /No push\/email delivery/i);
+  assert.match(m.description, /Mainnet Memo record only/);
+  assert.match(m.description, /0 SOL transferred/);
+  assert.match(m.description, /no push\/email delivery/i);
+  assert.match(m.description, /Devnet free test mode available/i);
   const action = m.links.actions[0];
   assert.match(action.href, /^https:\/\//);
   assert.ok(action.parameters.some((p: any) => p.name === "wallet"));

@@ -9,6 +9,8 @@
 //                   paused (AMM state frozen at slot 410,366,402);
 //                   shown with NO risk score.
 //   drift-frozen-3: 3 Drift v2 positions, all frozen, no risk score.
+import { isValidSolanaAddress } from "./address.ts";
+import type { AlertCluster } from "./clusters.ts";
 
 export interface SampleWallet {
   id: string;
@@ -38,16 +40,43 @@ export const SAMPLE_WALLETS: SampleWallet[] = [
   },
 ];
 
-const BASE58_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-
-/** Parse ?wallet= from a query string; null when absent or not base58-shaped. */
+/** Parse ?wallet= from a query string; null when absent or not a valid address. */
 export function parseWalletParam(
   search: string | URLSearchParams
 ): string | null {
   const q =
     typeof search === "string" ? new URLSearchParams(search) : search;
   const w = q.get("wallet")?.trim() ?? "";
-  return BASE58_RE.test(w) ? w : null;
+  return isValidSolanaAddress(w) ? w : null;
+}
+
+export type WalletParamState =
+  | { kind: "absent" }
+  | { kind: "valid"; wallet: string }
+  | { kind: "invalid"; raw: string; message: string };
+
+/**
+ * Classify ?wallet= so the UI can SAY when a shared link carries a bad
+ * address instead of silently ignoring it (/?wallet=invalid-pubkey-123
+ * must show a clear message, not a blank check). Absent and empty are
+ * "absent" (nothing was asked); present-but-invalid is its own state.
+ */
+export function walletParamState(
+  search: string | URLSearchParams
+): WalletParamState {
+  const q =
+    typeof search === "string" ? new URLSearchParams(search) : search;
+  const raw = q.get("wallet");
+  if (raw === null || raw.trim() === "") return { kind: "absent" };
+  const w = raw.trim();
+  if (isValidSolanaAddress(w)) return { kind: "valid", wallet: w };
+  return {
+    kind: "invalid",
+    raw: w,
+    message:
+      `"${w}" is not a valid Solana wallet address — paste a base58 ` +
+      `address (32–44 characters) or tap a 1-Click sample. No check was run.`,
+  };
 }
 
 /** Shareable risk-check link for a wallet (relative path). */
@@ -69,14 +98,20 @@ export function thresholdFromRiskScore(score: number | null): number {
   return 1_000_000;
 }
 
-/** /alert handoff URL carrying the checked wallet + armed threshold. */
+/**
+ * /alert handoff URL carrying the checked wallet + armed threshold.
+ * Cluster defaults to mainnet-beta on /alert, so it is only spelled out
+ * when the caller explicitly wants the devnet free test mode.
+ */
 export function alertHandoffPath(
   wallet: string,
-  worstRiskScore: number | null
+  worstRiskScore: number | null,
+  cluster?: AlertCluster
 ): string {
   const q = new URLSearchParams({
     wallet: wallet.trim(),
     threshold: String(thresholdFromRiskScore(worstRiskScore)),
   });
+  if (cluster) q.set("cluster", cluster);
   return `/alert?${q.toString()}`;
 }

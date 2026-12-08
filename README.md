@@ -16,7 +16,7 @@ hackathon (1–8 Dec 2026).
 |---|---|---|
 | 1 | Live dashboard + expandable On-Chain Proof & Methodology strip (mainnet slot, Velocity 1,560-byte PerpMarket decode, Jupiter stale-oracle guardrail) | https://solperp-radar.vercel.app |
 | 2 | 1-Click Mainnet Wallet Risk Check — real Velocity positions decoded from raw bytes, zero signing; shareable via `?wallet=` | https://solperp-radar.vercel.app/?wallet=DSy9HciexPeNLtWEBGSm4pmocpbC6cGeqA5rff7Hf6E3 |
-| 3 | Devnet Blink liquidation alert + on-chain Memo status read-back (no funds move, no push/email delivery claimed) | https://solperp-radar.vercel.app/alert |
+| 3 | Blink liquidation alert — Mainnet Memo record only, 0 SOL transferred, ~0.000005 SOL network fee, no push/email delivery; Devnet free test mode available — + on-chain Memo status read-back with explorer links | https://solperp-radar.vercel.app/alert |
 | 4 | Methodology honesty: live mainnet data vs frozen Drift v2 (slot 410,366,402, no risk score) vs stale-labelled Liquid State history; read-only & non-custodial throughout | This README, "Methodology" + proof strip on the dashboard |
 
 ## Dashboard screenshots
@@ -100,17 +100,21 @@ only in its frozen on-chain state.
   the live oracle mark. No wallet connection or signing; cross-margin
   collateral is explicitly not assessed, and frozen Drift positions are
   left unscored.
-- **Liquidation-alert Blink (devnet)**: an optional Solana Action that
-  records a watched wallet + 24h-liquidation threshold in one signed
-  Memo transaction on devnet. No funds move and there is no push/email
-  delivery — the on-chain record is the subscription, and the status
-  endpoint reads it back.
+- **Liquidation-alert Blink (mainnet-beta default, devnet free test)**:
+  an optional Solana Action that records a watched wallet +
+  24h-liquidation threshold in one signed SPL Memo transaction
+  (`MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`). **Mainnet Memo record
+  only — 0 SOL transferred, ~0.000005 SOL network fee, no push/email
+  delivery; Devnet free test mode available.** The on-chain record is
+  the subscription, and the status endpoint reads it back with Solscan /
+  Solana Explorer links.
 - **Chain health**: slot, TPS, epoch progress from the public mainnet RPC.
 
 The dashboard itself is read-only: no wallet connection, keys, signatures
-or mainnet transactions. The one explicit exception is the optional
-devnet Blink above, which requires a signed Memo transaction with faucet
-SOL. Auto-refreshes every 15s; data panels name their sources and the
+or transactions. The one explicit exception is the optional Blink above:
+a single signed Memo transaction (mainnet-beta by default at ~0.000005 SOL
+network fee, or devnet free test mode with faucet SOL), 0 SOL transferred,
+non-custodial. Auto-refreshes every 15s; data panels name their sources and the
 time-sensitive panels show fetch/as-of times. A failed feed degrades to
 labelled "last good data" instead of invented numbers.
 
@@ -128,8 +132,35 @@ touches a rate limit directly:
 | `/api/venues` | OKX public REST + Liquid State free agent API + labelled last-good liquidation snapshot; OKX inverse-contract liquidation page is partial and converted as contracts × `ctVal` × `ctMult` |
 | `/api/chain` | Solana public mainnet RPC |
 | `/api/wallet-risk` | Solana mainnet RPC — Drift + Velocity User PDAs decoded from raw bytes |
-| `/api/actions/alert` | Solana Action metadata + unsigned devnet Memo transaction builder |
-| `/api/actions/alert/status` | Solana devnet RPC read-back of the alert Memo subscription |
+| `/api/actions/alert` | Solana Action metadata + unsigned SPL Memo transaction builder (mainnet-beta default; `?cluster=devnet` free test) |
+| `/api/actions/alert/status` | Memo subscription read-back from mainnet-beta RPC (default) or devnet RPC (`?cluster=devnet`), with explorer links |
+
+### Liquidation-alert Blink — cluster parameter
+
+One optional query parameter selects the cluster on every Blink surface
+(`/alert`, `/api/actions/alert`, `/api/actions/alert/status`); it rides in
+the Action href, which is plain Solana Actions:
+
+- **Mainnet-Beta (default):** https://solperp-radar.vercel.app/alert —
+  action endpoint `https://solperp-radar.vercel.app/api/actions/alert`
+  (explicit form: `?cluster=mainnet-beta`). Status read-back:
+  `https://solperp-radar.vercel.app/api/actions/alert/status?address=<signer>`.
+- **Devnet free test mode:** https://solperp-radar.vercel.app/alert?cluster=devnet —
+  action endpoint
+  `https://solperp-radar.vercel.app/api/actions/alert?cluster=devnet`,
+  status with `&cluster=devnet` added.
+
+> **Mainnet Memo record only — 0 SOL transferred, ~0.000005 SOL network
+> fee, no push/email delivery; Devnet free test mode available.**
+
+The transaction is exactly one SPL Memo instruction
+(`MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`), no account keys, no
+lamport movement, non-custodial. Responses carry
+`X-Blockchain-Ids: solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp,solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1`,
+`X-Action-Version` and CORS `*` on GET/POST/OPTIONS. Invalid
+cluster/wallet/threshold/address input answers a clean 400 JSON error.
+The devnet record below is the verified end-to-end proof; a mainnet
+record is created only when a user signs one in their own wallet.
 
 ### On-chain decode — how it works, and the Drift → Velocity finding
 
@@ -208,17 +239,17 @@ Every on-chain claim above can be re-checked against Solana itself:
 | Jupiter Perpetuals (JLP) is a second live on-chain venue | Pool + 6 Custody accounts decoded from raw bytes (Carbon decoder 3.0.0 layouts); slot 478,753,724: JLP AUM **$579.5M**, SOL custody owned $284.5M / locked $20.7M (util 7.3%), long borrowed $15.3M, short OI $6.7M, borrow APR 12.3% (derived from jump-rate curve) | ✅ Verified live 8 Dec 2026 on the public deployment |
 | Pyth SOL/USD is read on-chain, not from Hermes | Push-feed PriceUpdateV2 account `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE` (PDA [shard 0, feed id], owner = receiver `rec5EKMGg…`); slot 478,753,724: Pyth **$59.139** vs CoinGecko spot $59.22 (**−0.14%**), vs Velocity SOL oracle $59.149 (**+0.02%**); publish_time 35s old | ✅ Verified live 8 Dec 2026 on the public deployment |
 | Phoenix SOL/USDC book is reported honestly, not as a live price | Canonical market `4DoNfFBf…` (highest sequence number of 13 SOL/USDC markets): best bid $52.49 / best ask $133.82, spread **87.3%**, mid 57.5% away from Pyth — status STALE_BOOK, venue-health signal only | ✅ Verified live 8 Dec 2026 (book really is dead; other 12 SOL/USDC markets empty or joke books) |
-| Liquidation-alert Blink records and reads back a subscription | Devnet Memo transaction `5VfESisNvRU4SNbz7PkNfkcJotwjdHEEgrpXGfTSkE37B9bcwmaMARMndsKhQm1zBKaLgqrzGSnpcqJKCdWXZLSm` (slot 530,649,011); production status endpoint returned “Alert subscription confirmed” for the $250,000 threshold on 8 Dec 2026. No push/email delivery is claimed | ✅ Verified live 8 Dec 2026 |
-| Decode offsets and liquidation formulas are correct | 67 unit tests (`npm test`) run against the same `lib/` functions the app imports — no test-only copies | ✅ 67/67 passing |
+| Liquidation-alert Blink records and reads back a subscription | Devnet Memo transaction `5VfESisNvRU4SNbz7PkNfkcJotwjdHEEgrpXGfTSkE37B9bcwmaMARMndsKhQm1zBKaLgqrzGSnpcqJKCdWXZLSm` (slot 530,649,011); production status endpoint returned “Alert subscription confirmed” for the $250,000 threshold on 8 Dec 2026. Mainnet-beta is now the default mode (0 SOL transferred, ~0.000005 SOL fee) with devnet as free test; no mainnet human signature is claimed here. No push/email delivery is claimed | ✅ Verified live 8 Dec 2026 |
+| Decode offsets and liquidation formulas are correct | 83 unit tests (`npm test`) run against the same `lib/` functions the app imports — no test-only copies | ✅ 83/83 passing |
 | The demo video shows the real product | Video v3 recorded from the live dashboard incl. the on-chain panel: https://youtu.be/3Tdowkgy_sE | ✅ Live on YouTube |
 
 ## Tests
 
 ```bash
-npm test   # 67 unit tests, Node's built-in runner, no extra dependencies
+npm test   # 83 unit tests, Node's built-in runner, no extra dependencies
 ```
 
-**67/67 passing** (verified 8 Dec 2026). The suite covers the places
+**83/83 passing** (verified 8 Dec 2026). The suite covers the places
 where a silent error would become a wrong number on a judge's screen:
 the Velocity PerpMarket decode offsets (`tests/velocity.test.ts` builds
 a synthetic 1560-byte account byte-by-byte at the IDL offsets — name,
@@ -239,7 +270,7 @@ and jump-rate borrow APR), and the Phoenix book summary
 8 Dec 2026 book values), the liquidation-feed fallback chain
 (`tests/venues-fallback.test.ts` — stale snapshot retention when the
 live feed returns a null total), and the Blink alert memo/status logic
-(`tests/blink-alert.test.ts`), and RPC timeout bounds
+(`tests/blink-alert.test.ts`, `tests/cluster-alert.test.ts` — cluster parsing, exact disclosure, explorer links, signer-verified read-back on both clusters, strict address/signature validation), and RPC timeout bounds
 (`tests/timeout.test.ts`).
 The production code and the tests import the same functions from
 `lib/velocity.ts`, `lib/liqmath.ts`, `lib/user.ts`, `lib/pyth.ts`,
@@ -256,8 +287,9 @@ npm run dev   # http://localhost:3000
 ```
 
 No environment variables, keys or paid services are required for the
-dashboard. Devnet SOL is only needed if you choose to sign the optional
-liquidation-alert Blink Memo transaction.
+dashboard. Signing the optional liquidation-alert Blink Memo costs
+~0.000005 SOL network fee on mainnet-beta, or faucet SOL in devnet free
+test mode; 0 SOL is transferred either way.
 
 ## Methodology notes
 
@@ -273,5 +305,7 @@ liquidation-alert Blink Memo transaction.
 Built 6 Dec 2026, during the hackathon window; on-chain Velocity panel,
 risk alert strip and 60-second guide added the same day. Wallet Risk
 Check, Jupiter + Pyth on-chain venue, Phoenix venue-health signal and
-the devnet liquidation-alert Blink were added and deployed on 8 Dec
-2026. Free tier only — $0 spent.
+the liquidation-alert Blink were added and deployed on 8 Dec 2026
+(mainnet-beta Memo default + devnet free test mode). Free tier only —
+$0 spent by the app; a user who signs the mainnet Memo pays their own
+~0.000005 SOL network fee.
