@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import {
   extractOkxDetails,
   isValidSnapshotFile,
+  mergeVenuesPayload,
   pickLiquidState,
   sumOkxOrders,
 } from "../lib/liquidation-fallback.ts";
@@ -76,6 +77,75 @@ test("LS dead + no memory + no/broken snapshot -> error, never invented numbers"
   });
   assert.equal(picked.data, undefined);
   assert.equal(picked.error, "fetch failed");
+});
+
+test("mergeVenuesPayload: payload without liquidState keeps last good reading, labelled stale", () => {
+  const prev = {
+    okx: [],
+    liquidState: {
+      asOf: "2026-12-08T02:27:40.408Z",
+      liquidations24h: { totalUsd: 3456832 },
+      regime: "Neutral",
+      stale: false,
+      ageSec: 0,
+      source: "live",
+    },
+  };
+  const next = { okx: [{ symbol: "SOL" }], liquidStateError: "boom" };
+  const merged = mergeVenuesPayload(prev, next);
+  const ls = merged.liquidState as Record<string, unknown>;
+  assert.equal(
+    (ls.liquidations24h as { totalUsd: number }).totalUsd,
+    3456832
+  );
+  assert.equal(ls.stale, true);
+  assert.equal(ls.ageSec, 15); // one 15s refresh cycle older
+  assert.equal(ls.source, "live");
+  assert.equal(ls.lastGoodAt, "2026-12-08T02:27:40.408Z"); // from asOf
+  assert.equal((merged.okx as unknown[]).length, 1); // fresh legs kept
+});
+
+test("mergeVenuesPayload: stale reading ages by one cycle per failed payload", () => {
+  const prev = {
+    liquidState: {
+      liquidations24h: { totalUsd: 99999 },
+      stale: true,
+      ageSec: 600,
+      source: "snapshot",
+      lastGoodAt: "2026-12-07T23:40:58.787Z",
+    },
+  };
+  const merged = mergeVenuesPayload(prev, { liquidStateError: "boom" });
+  const ls = merged.liquidState as Record<string, unknown>;
+  assert.equal(ls.ageSec, 615);
+  assert.equal(ls.stale, true);
+  assert.equal(ls.source, "snapshot");
+  assert.equal(ls.lastGoodAt, "2026-12-07T23:40:58.787Z");
+});
+
+test("mergeVenuesPayload: fresh payload wins; no previous reading -> pass through", () => {
+  const fresh = {
+    liquidState: { liquidations24h: { totalUsd: 123456 }, stale: false, ageSec: 0 },
+  };
+  assert.equal(mergeVenuesPayload(null, fresh), fresh);
+  const empty = { liquidStateError: "boom" };
+  assert.equal(mergeVenuesPayload(null, empty), empty);
+  assert.equal(mergeVenuesPayload({ okx: [] }, empty), empty);
+});
+
+test("committed snapshot file public/last-good.json is valid", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const raw = await readFile(
+    new URL("../public/last-good.json", import.meta.url),
+    "utf8"
+  );
+  const parsed: unknown = JSON.parse(raw);
+  assert.equal(isValidSnapshotFile(parsed), true);
+  // Fresh enough to be a useful fallback (not days old).
+  const ageMin =
+    (Date.now() - Date.parse((parsed as { fetchedAt: string }).fetchedAt)) /
+    60_000;
+  assert.ok(ageMin < 24 * 60, `snapshot is ${ageMin.toFixed(0)} min old`);
 });
 
 test("snapshot file validation: accepts real shape, rejects broken ones", () => {

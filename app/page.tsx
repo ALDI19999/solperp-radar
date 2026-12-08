@@ -7,6 +7,7 @@ import {
   liqPriceLong,
   liqPriceShort,
 } from "@/lib/liqmath";
+import { mergeVenuesPayload } from "@/lib/liquidation-fallback";
 
 type AnyRec = Record<string, any>;
 
@@ -172,7 +173,12 @@ export default function Home() {
       errs.push(`onchain: ${String(e)}`);
     }
     try {
-      setVenues(await get("/api/venues"));
+      const v = await get("/api/venues");
+      // Never let a payload that lost its liquidState leg wipe the last
+      // good liquidation reading: the route answers HTTP 200 with
+      // liquidStateError when the live feed fails, and a naive setVenues
+      // would blank a filled panel on exactly those cycles.
+      setVenues((prev) => mergeVenuesPayload(prev, v));
     } catch (e) {
       errs.push(`venues: ${String(e)}`);
     }

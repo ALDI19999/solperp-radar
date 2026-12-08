@@ -8,6 +8,15 @@ import {
   sumOkxOrders,
   type SnapshotFile,
 } from "../../../lib/liquidation-fallback";
+// Build-time bundled snapshot: public/ files are served as static assets
+// and are NOT present in the serverless function's filesystem, so the
+// fs.readFile fallback below silently returns null in production — every
+// cold instance with a failed live fetch used to answer liquidStateError
+// and blank the panel. Importing the snapshot bundles a copy into the
+// function, so the fallback leg actually exists on Vercel. The file is
+// refreshed by scripts/fetch-last-good.mjs (same script the scheduled
+// workflow runs); a redeploy picks up the fresh copy.
+import bundledSnapshot from "../../../public/last-good.json";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -151,7 +160,7 @@ async function getLiquidState(): Promise<{
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const ls = await fetchJson(LS_URL);
-      const data = shapeLs(ls);
+      const data = { ...shapeLs(ls), source: "live" };
       lsLastGood = { at: Date.now(), data };
       return { data: { ...data, stale: false, ageSec: 0 } };
     } catch (e) {
@@ -181,6 +190,11 @@ async function getLiquidState(): Promise<{
 // Action). Re-read at most once a minute so a fresh snapshot commit is
 // picked up without a restart. A corrupt file parses to null, never to
 // a served number.
+//
+// Production caveat: public/ is served as static assets and is NOT in
+// the serverless function's filesystem, so the fs read below returns
+// null on Vercel. The build-time bundled import (bundledSnapshot) is
+// the fallback that actually survives — it is validated the same way.
 async function readPersistentLastGood(): Promise<SnapshotFile | null> {
   if (snapshotCache && Date.now() - snapshotCache.at < 60_000) {
     return snapshotCache.snapshot;
@@ -195,6 +209,9 @@ async function readPersistentLastGood(): Promise<SnapshotFile | null> {
     if (isValidSnapshotFile(parsed)) snapshot = parsed;
   } catch {
     snapshot = null;
+  }
+  if (!snapshot && isValidSnapshotFile(bundledSnapshot)) {
+    snapshot = bundledSnapshot as SnapshotFile;
   }
   snapshotCache = { at: Date.now(), snapshot };
   return snapshot;

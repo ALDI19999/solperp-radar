@@ -20,6 +20,46 @@
 //   labels it "OKX only — partial coverage" with ordersCount and the
 //   observed window, so nobody mistakes it for global liquidations.
 
+// Merge a fresh /api/venues payload into the panel state without ever
+// letting a payload that lost its liquidState leg wipe the last good
+// liquidation reading the panel already shows.
+//
+// Why: the route answers HTTP 200 even when the Liquid State leg failed
+// (liquidStateError), so a naive setVenues(payload) blanks a filled panel
+// on exactly the cycles the feed hiccups — the panel flaps between a real
+// number and "unavailable". A thrown fetch already keeps the old state;
+// this covers the 200-with-error case. The retained reading is labelled
+// stale and its age grows by one refresh cycle (15s) per failed cycle,
+// so the "as of" stamp stays honest. Numbers are never invented: only
+// when no reading has EVER succeeded does the panel show "unavailable".
+export function mergeVenuesPayload(
+  prev: Record<string, unknown> | null,
+  next: Record<string, unknown>,
+  cycleSec = 15
+): Record<string, unknown> {
+  const nextLs = next.liquidState as Record<string, unknown> | undefined;
+  if (nextLs?.liquidations24h) return next;
+  const prevLs = prev?.liquidState as Record<string, unknown> | undefined;
+  if (!prevLs?.liquidations24h) return next;
+  const prevAge =
+    typeof prevLs.ageSec === "number" && Number.isFinite(prevLs.ageSec)
+      ? prevLs.ageSec
+      : 0;
+  return {
+    ...next,
+    liquidState: {
+      ...prevLs,
+      stale: true,
+      ageSec: prevAge + cycleSec,
+      source: (prevLs.source as string | undefined) ?? "memory",
+      lastGoodAt:
+        (prevLs.lastGoodAt as string | undefined) ??
+        (prevLs.asOf as string | undefined) ??
+        null,
+    },
+  };
+}
+
 export interface LastGoodReading {
   at: number; // epoch ms of the reading
   data: Record<string, unknown>; // already-shaped liquidState payload
