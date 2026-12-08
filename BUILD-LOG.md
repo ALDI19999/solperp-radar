@@ -219,7 +219,7 @@ swap link YouTube menunggu upload) → **98/100 ≥ 95 → SUBMIT.**
 
 ## v1 — LIVE 6 Des 2026 ~15:20 WIB
 
-- **Repo (publik):** https://github.com/aldyferdiansyah3-lang/solperp-radar
+- **Repo (publik):** https://github.com/ALDI19999/solperp-radar
   commit `72cc31e` (branch `main`)
 - **Demo live:** https://solperp-radar.vercel.app
   (alias: https://solperp-radar-acme-1160.vercel.app)
