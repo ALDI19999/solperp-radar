@@ -50,11 +50,14 @@ async function statusCard(address: string): Promise<NextResponse> {
 // api.devnet.solana.com refused every status read from Vercel on 8 Dec 2026
 // (HTTP 500 x3, while the same RPC answers getHealth from elsewhere), so a
 // second public devnet RPC is tried before giving up. No key needed either
-// way; the fallback only runs when the primary throws.
+// way; the fallback only runs when the primary throws. The primary is
+// overridable via DEVNET_RPC_URL — set a keyed Helius/Alchemy devnet URL in
+// Vercel env vars if the public endpoints keep refusing Vercel egress.
 const FALLBACK_DEVNET_RPC = "https://rpc.ankr.com/solana_devnet";
 
 async function readSubscription(address: string) {
-  const urls = [clusterApiUrl("devnet"), FALLBACK_DEVNET_RPC];
+  const primary = process.env.DEVNET_RPC_URL || clusterApiUrl("devnet");
+  const urls = [primary, FALLBACK_DEVNET_RPC];
   let lastErr: unknown = null;
   for (const url of urls) {
     try {
