@@ -21,6 +21,7 @@ import {
   type AlertCluster,
 } from "@/lib/clusters";
 import { withClusterRpc } from "@/lib/devnet-rpc";
+import SignMemoButton from "./SignMemoButton";
 
 export const dynamic = "force-dynamic";
 
@@ -215,6 +216,12 @@ export default async function AlertPage({
             ))}
           </div>
         )}
+
+        <SignMemoButton
+          cluster={cluster}
+          wallet={wallet}
+          threshold={threshold}
+        />
 
         <p style={{ lineHeight: 1.6 }}>
           Paste this page&apos;s link into a Blink wallet (Phantom/Solflare)
