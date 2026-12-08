@@ -14,9 +14,10 @@ type WalletProvider = {
   isSolflare?: boolean;
   publicKey?: PublicKeyLike | null;
   connect: () => Promise<{ publicKey?: PublicKeyLike } | boolean | undefined>;
-  signAndSendTransaction: (
+  signAndSendTransaction?: (
     tx: Transaction
   ) => Promise<{ signature: string } | string>;
+  signTransaction?: (tx: Transaction) => Promise<Transaction>;
 };
 
 function injectedProvider(): WalletProvider | null {
@@ -106,8 +107,25 @@ export default function SignMemoButton({
           ? "Approve in your wallet: Memo only, 0 SOL transferred, ~0.000005 SOL network fee."
           : "Approve in your wallet: devnet Memo, 0 SOL transferred."
       );
-      const sent = await provider.signAndSendTransaction(tx);
-      const sig = typeof sent === "string" ? sent : sent.signature;
+      let sig: string | undefined;
+      if (provider.signAndSendTransaction) {
+        const res = await provider.signAndSendTransaction(tx);
+        sig =
+          typeof res === "string"
+            ? res
+            : (res?.signature ?? res?.toString?.());
+      } else if (provider.signTransaction) {
+        const signed = await provider.signTransaction(tx);
+        const rpc =
+          cluster === "devnet"
+            ? "https://api.devnet.solana.com"
+            : "https://api.mainnet-beta.solana.com";
+        const { Connection } = await import("@solana/web3.js");
+        sig = await new Connection(rpc, "confirmed").sendRawTransaction(
+          signed.serialize()
+        );
+      }
+      if (!sig) throw new Error("Signature tidak ditemukan dari wallet");
       setSignature(sig);
       setStatus(
         `Memo recorded on ${cluster}. Signature below — verify it on the explorer, then use “Check a subscription” with your signer address.`
