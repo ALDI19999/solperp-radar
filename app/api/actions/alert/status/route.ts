@@ -3,12 +3,13 @@
 // POST {account, signature?}    -> same card, used as the `links.next` step
 //                                  after the wallet signs the Memo transaction.
 import { NextResponse } from "next/server";
-import { Connection, clusterApiUrl } from "@solana/web3.js";
+import { Connection } from "@solana/web3.js";
 import {
   alertStatusMetadata,
   findAlertSubscription,
   isValidPubkey,
 } from "@/lib/alerts";
+import { withDevnetRpc } from "@/lib/devnet-rpc";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -47,27 +48,14 @@ async function statusCard(address: string): Promise<NextResponse> {
   }
 }
 
-// api.devnet.solana.com refused every status read from Vercel on 8 Dec 2026
-// (HTTP 500 x3, while the same RPC answers getHealth from elsewhere), so a
-// second public devnet RPC is tried before giving up. No key needed either
-// way; the fallback only runs when the primary throws. The primary is
-// overridable via DEVNET_RPC_URL — set a keyed Helius/Alchemy devnet URL in
-// Vercel env vars if the public endpoints keep refusing Vercel egress.
-const FALLBACK_DEVNET_RPC = "https://rpc.ankr.com/solana_devnet";
-
+// Public devnet RPC egress from serverless hosts is intermittent: the
+// official endpoint refused status reads earlier on 8 Dec 2026, then
+// answered again. Try the configured endpoint (if any), the official
+// endpoint, and two keyless public fallbacks before giving up.
 async function readSubscription(address: string) {
-  const primary = process.env.DEVNET_RPC_URL || clusterApiUrl("devnet");
-  const urls = [primary, FALLBACK_DEVNET_RPC];
-  let lastErr: unknown = null;
-  for (const url of urls) {
-    try {
-      const conn = new Connection(url, "confirmed");
-      return await findAlertSubscription(conn, address);
-    } catch (e) {
-      lastErr = e;
-    }
-  }
-  throw lastErr;
+  return withDevnetRpc((url) =>
+    findAlertSubscription(new Connection(url, "confirmed"), address)
+  );
 }
 
 export async function GET(req: Request): Promise<NextResponse> {

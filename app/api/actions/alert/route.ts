@@ -3,13 +3,14 @@
 // POST -> builds the unsigned Memo transaction for the wallet to sign.
 //        No funds move; the memo IS the subscription (read back via /status).
 import { NextResponse } from "next/server";
-import { Connection, clusterApiUrl } from "@solana/web3.js";
+import { Connection } from "@solana/web3.js";
 import {
   alertActionMetadata,
   buildAlertTransaction,
   isValidPubkey,
   parseThreshold,
 } from "@/lib/alerts";
+import { withDevnetRpc } from "@/lib/devnet-rpc";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -67,8 +68,9 @@ export async function POST(req: Request): Promise<NextResponse> {
 
   let blockhash: string;
   try {
-    const conn = new Connection(clusterApiUrl("devnet"), "confirmed");
-    ({ blockhash } = await conn.getLatestBlockhash("confirmed"));
+    ({ blockhash } = await withDevnetRpc((url) =>
+      new Connection(url, "confirmed").getLatestBlockhash("confirmed")
+    ));
   } catch (e) {
     console.error("[actions/alert] devnet blockhash failed", e);
     return actionError("Devnet RPC is unreachable right now. Try again in a moment.", 500);
