@@ -7,7 +7,7 @@ hackathon (1–8 Dec 2026).
 **Live demo:** https://solperp-radar.vercel.app
 
 **Code:** https://github.com/ALDI19999/solperp-radar
-**Demo video (v3):** https://youtu.be/3Tdowkgy_sE
+**Demo video (v4, 110s):** https://youtu.be/_WJ_ENbxyu0
 **Hackathon:** https://hackathons.solana.com/hackathons/perps-and-prediction-markets
 
 ## 60-Second Judge Verification Path
@@ -241,7 +241,7 @@ Every on-chain claim above can be re-checked against Solana itself:
 | Phoenix SOL/USDC book is reported honestly, not as a live price | Canonical market `4DoNfFBf…` (highest sequence number of 13 SOL/USDC markets): best bid $52.49 / best ask $133.82, spread **87.3%**, mid 57.5% away from Pyth — status STALE_BOOK, venue-health signal only | ✅ Verified live 8 Dec 2026 (book really is dead; other 12 SOL/USDC markets empty or joke books) |
 | Liquidation-alert Blink records and reads back a subscription | Devnet Memo transaction `5VfESisNvRU4SNbz7PkNfkcJotwjdHEEgrpXGfTSkE37B9bcwmaMARMndsKhQm1zBKaLgqrzGSnpcqJKCdWXZLSm` (slot 530,649,011); production status endpoint returned “Alert subscription confirmed” for the $250,000 threshold on 8 Dec 2026. Mainnet-beta is now the default mode (0 SOL transferred, ~0.000005 SOL fee) with devnet as free test; no mainnet human signature is claimed here. No push/email delivery is claimed | ✅ Verified live 8 Dec 2026 |
 | Decode offsets and liquidation formulas are correct | 83 unit tests (`npm test`) run against the same `lib/` functions the app imports — no test-only copies | ✅ 83/83 passing |
-| The demo video shows the real product | Video v3 recorded from the live dashboard incl. the on-chain panel: https://youtu.be/3Tdowkgy_sE | ✅ Live on YouTube |
+| The demo video shows the real product | Video v4 (110s) recorded from the live dashboard incl. Wallet Risk Check and mainnet Blink: https://youtu.be/_WJ_ENbxyu0 | ✅ Live on YouTube |
 
 ## Tests
 
