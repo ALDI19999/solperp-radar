@@ -7,7 +7,7 @@ hackathon (1–8 Dec 2026).
 **Live demo:** https://solperp-radar.vercel.app
 
 **Code:** https://github.com/ALDI19999/solperp-radar
-**Demo video (v3):** https://youtu.be/z4pPj6W2GvA8
+**Demo video (v3):** https://youtu.be/3Tdowkgy_sE
 **Hackathon:** https://hackathons.solana.com/hackathons/perps-and-prediction-markets
 
 ## Dashboard screenshots
@@ -116,7 +116,7 @@ touches a rate limit directly:
 | `/api/price` | Pyth SOL/USD push-feed account read on-chain via mainnet RPC + CoinGecko 24h stats + OKX ticker fallback |
 | `/api/onchain` | **Solana mainnet RPC — Velocity + Jupiter Perpetuals + Pyth push-oracle + Phoenix SOL/USDC book, decoded from raw bytes** |
 | `/api/drift` | OKX public REST (ticker, funding-rate, open-interest) — CEX reference |
-| `/api/venues` | OKX public REST + Liquid State free agent API + labelled last-good liquidation snapshot; OKX inverse-contract liquidation page is partial and converted as contracts × `ctVal` |
+| `/api/venues` | OKX public REST + Liquid State free agent API + labelled last-good liquidation snapshot; OKX inverse-contract liquidation page is partial and converted as contracts × `ctVal` × `ctMult` |
 | `/api/chain` | Solana public mainnet RPC |
 | `/api/wallet-risk` | Solana mainnet RPC — Drift + Velocity User PDAs decoded from raw bytes |
 | `/api/actions/alert` | Solana Action metadata + unsigned devnet Memo transaction builder |
@@ -201,7 +201,7 @@ Every on-chain claim above can be re-checked against Solana itself:
 | Phoenix SOL/USDC book is reported honestly, not as a live price | Canonical market `4DoNfFBf…` (highest sequence number of 13 SOL/USDC markets): best bid $52.49 / best ask $133.82, spread **87.3%**, mid 57.5% away from Pyth — status STALE_BOOK, venue-health signal only | ✅ Verified live 8 Dec 2026 (book really is dead; other 12 SOL/USDC markets empty or joke books) |
 | Liquidation-alert Blink records and reads back a subscription | Devnet Memo transaction `5VfESisNvRU4SNbz7PkNfkcJotwjdHEEgrpXGfTSkE37B9bcwmaMARMndsKhQm1zBKaLgqrzGSnpcqJKCdWXZLSm` (slot 530,649,011); production status endpoint returned “Alert subscription confirmed” for the $250,000 threshold on 8 Dec 2026. No push/email delivery is claimed | ✅ Verified live 8 Dec 2026 |
 | Decode offsets and liquidation formulas are correct | 59 unit tests (`npm test`) run against the same `lib/` functions the app imports — no test-only copies | ✅ 59/59 passing |
-| The demo video shows the real product | Video v3 recorded from the live dashboard incl. the on-chain panel: https://youtu.be/z4pPj6W2GvA8 | ✅ Live on YouTube |
+| The demo video shows the real product | Video v3 recorded from the live dashboard incl. the on-chain panel: https://youtu.be/3Tdowkgy_sE | ✅ Live on YouTube |
 
 ## Tests
 

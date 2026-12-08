@@ -587,7 +587,7 @@ export default function HomeClient({
           })()}
           {venues?.liquidState?.stale && (
             <p className="err" style={{ marginTop: 8 }}>
-              Live Liquid State feed is unavailable — showing its last good
+              Liquid State liquidation feed is unavailable — showing its last good
               reading from {timeOf(venues.liquidState.lastGoodAt)} UTC (~
               {lsAgeMin} min old). These are the feed&apos;s own last real
               values, never extrapolated.
