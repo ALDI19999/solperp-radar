@@ -230,6 +230,15 @@ export default function SignMemoButton({
           : " (devnet, faucet SOL)"}
         . No push/email delivery.
       </p>
+      <p style={{ color: "#9fb0c9", fontSize: 14, lineHeight: 1.6 }}>
+        Wallet scanner note: a brand-new *.vercel.app subdomain that is not
+        yet allowlisted can trigger a false-positive scam warning in
+        Solflare Mobile. Inspect the raw instruction first — this page
+        builds exactly one SPL Memo instruction (program
+        MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr), 0 SOL transferred.
+        Verify safely via the POST /api/actions/alert JSON and the
+        mainnet read-back at /api/actions/alert/status.
+      </p>
       {status && (
         <p role="status" style={{ lineHeight: 1.6 }}>
           {status}

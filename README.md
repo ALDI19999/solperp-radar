@@ -353,3 +353,5 @@ the liquidation-alert Blink were added and deployed on 8 Dec 2026
 (mainnet-beta Memo default + devnet free test mode). Free tier only —
 $0 spent by the app; a user who signs the mainnet Memo pays their own
 ~0.000005 SOL network fee.
+
+> Wallet scanner note: a brand-new *.vercel.app subdomain not yet allowlisted can trigger a false-positive scam warning in Solflare Mobile. The raw instruction is exactly one SPL Memo (program `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`), 0 SOL transferred — verify via POST `/api/actions/alert` JSON and mainnet read-back `/api/actions/alert/status`.
