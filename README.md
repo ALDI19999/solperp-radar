@@ -19,6 +19,39 @@ hackathon (1–8 Dec 2026).
 | 3 | Blink liquidation alert — Mainnet Memo record only, 0 SOL transferred, ~0.000005 SOL network fee, no push/email delivery; Devnet free test mode available — + on-chain Memo status read-back with explorer links | https://solperp-radar.vercel.app/alert |
 | 4 | Methodology honesty: live mainnet data vs frozen Drift v2 (slot 410,366,402, no risk score) vs stale-labelled Liquid State history; read-only & non-custodial throughout | This README, "Methodology" + proof strip on the dashboard |
 
+## Live today vs roadmap
+
+**Live today (verified on the public deployment, 85/85 unit tests):**
+Velocity + Jupiter Perpetuals + Pyth push-feed decoded from Solana
+mainnet raw bytes; Wallet Risk Check with shareable `?wallet=` links and
+zero signing; liquidation-alert Blink defaulting to a mainnet-beta Memo
+record (0 SOL transferred, ~0.000005 SOL fee) with a free devnet test
+mode and signer-verified read-back. Verified end-to-end proof on record:
+devnet Memo tx
+[`5VfESisNvRU4SNbz7PkNfkcJotwjdHEEgrpXGfTSkE37B9bcwmaMARMndsKhQm1zBKaLgqrzGSnpcqJKCdWXZLSm`](https://explorer.solana.com/tx/5VfESisNvRU4SNbz7PkNfkcJotwjdHEEgrpXGfTSkE37B9bcwmaMARMndsKhQm1zBKaLgqrzGSnpcqJKCdWXZLSm?cluster=devnet)
+(slot 530,649,011) — labelled devnet, not mainnet. No mainnet human
+signature is claimed until one is actually signed and read back.
+
+**Roadmap (not live, not claimed):** push/email delivery for alerts,
+more venues and markets, historical risk charts, and a hosted indexer
+fallback if public RPC limits bite.
+
+## Security & risk summary
+
+- **Liquidation model:** risk scores use survival leverage and the
+  closest-case liquidation price per position; cross-margin collateral
+  is explicitly not assessed, and frozen Drift v2 positions get no score
+  rather than a fabricated one.
+- **Oracle guardrails:** stale Jupiter custody oracles are flagged and
+  excluded from USD valuation; Pyth prices carry their on-chain age;
+  frozen/stale feeds are labelled with their age, never shown as live.
+- **RPC:** public mainnet RPC with per-call timeouts and honest
+  degraded states; the Blink defaults to mainnet-beta and only touches
+  devnet when `?cluster=devnet` is explicitly chosen.
+- **Custody:** read-only and non-custodial — no wallet connection, keys,
+  or fund movement anywhere; the only transaction is the optional Memo
+  record the user signs themselves.
+
 ## Dashboard screenshots
 
 ![Main dashboard](docs/screenshots/solperp-dashboard-main.png)
