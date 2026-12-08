@@ -68,7 +68,7 @@ test("action metadata: shape a Blink client needs", () => {
       actions: Array<{
         label: string;
         href: string;
-        parameters: Array<{ name: string; required?: boolean; type?: string; options?: Array<{ label: string; value: string; selected?: boolean }> }>;
+        parameters: Array<{ name: string; required?: boolean; type?: string; pattern?: string; patternDescription?: string; options?: Array<{ label: string; value: string; selected?: boolean }> }>;
       }>;
     };
   };
@@ -79,10 +79,21 @@ test("action metadata: shape a Blink client needs", () => {
   assert.match(m.description, /no funds move/i);
   assert.equal(m.label, "Subscribe");
   const action = m.links.actions[0];
-  assert.ok(action.href.includes("{wallet}"));
-  assert.ok(action.href.includes("{threshold}"));
+  assert.equal(
+    action.href,
+    "https://solperp-radar.vercel.app/api/actions/alert?wallet={wallet}&threshold={threshold}"
+  );
   const wallet = action.parameters.find((p) => p.name === "wallet");
   assert.ok(wallet && wallet.required === true);
+  assert.equal(wallet.pattern, "^[1-9A-HJ-NP-Za-km-z]{32,44}$");
+  assert.equal(
+    wallet.patternDescription,
+    "A valid Solana wallet address (base58, 32-44 characters)"
+  );
+  const walletPattern = new RegExp(wallet.pattern);
+  assert.equal(walletPattern.test("DSy9HciexPeNLtWEBGSm4pmocpbC6cGeqA5rff7Hf6E3"), true);
+  assert.equal(walletPattern.test("not-a-key"), false);
+  assert.equal(walletPattern.test("0".repeat(44)), false); // '0' is not base58
   const threshold = action.parameters.find((p) => p.name === "threshold");
   assert.ok(threshold && threshold.type === "select");
   assert.equal(threshold.options?.length, 4);

@@ -97,12 +97,15 @@ export function alertActionMetadata(): Record<string, unknown> {
       actions: [
         {
           label: "Subscribe to alerts",
-          href: `${ALERT_ACTION_PATH}?wallet={wallet}&threshold={threshold}`,
+          href: `${ALERT_ACTION_URL}?wallet={wallet}&threshold={threshold}`,
           parameters: [
             {
               name: "wallet",
               label: "Wallet to watch (Solana address)",
               required: true,
+              pattern: "^[1-9A-HJ-NP-Za-km-z]{32,44}$",
+              patternDescription:
+                "A valid Solana wallet address (base58, 32-44 characters)",
             },
             {
               name: "threshold",
