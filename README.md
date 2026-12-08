@@ -7,8 +7,7 @@ Blink. Live liquidation, margin, funding-rate and open-interest monitor for
 Solana perpetuals. Built during the Solana **Perps and Prediction Markets**
 hackathon (1–8 Dec 2026).
 
-**Verified Mainnet Human Tx:** _pending the builder's own mainnet Memo
-signature — filled only with a verified signature + explorer read-back._
+**Verified Mainnet Human Tx:** [`4GiTgYRM2L8zP324kzEbpNYBkvnx4ufo74TuBtK1B8m3q9uD56cPariMX5xaFTcty3ZP5nY6kpxPGxikMfeUcuuj`](https://explorer.solana.com/tx/4GiTgYRM2L8zP324kzEbpNYBkvnx4ufo74TuBtK1B8m3q9uD56cPariMX5xaFTcty3ZP5nY6kpxPGxikMfeUcuuj) (slot 479,082,237, signer HgtQdWHa1JkgRofLAWBugUi7pGD96YdjPhqfFDWNG66x, 0 SOL transferred, 5,000 lamport fee, read-back confirmed)
 **Devnet Test Tx:** [`5VfESisNvRU4SNbz7PkNfkcJotwjdHEEgrpXGfTSkE37B9bcwmaMARMndsKhQm1zBKaLgqrzGSnpcqJKCdWXZLSm`](https://explorer.solana.com/tx/5VfESisNvRU4SNbz7PkNfkcJotwjdHEEgrpXGfTSkE37B9bcwmaMARMndsKhQm1zBKaLgqrzGSnpcqJKCdWXZLSm?cluster=devnet) (slot 530,649,011)
 
 **Live demo:** https://solperp-radar.vercel.app
@@ -39,9 +38,7 @@ devnet Memo tx
 (slot 530,649,011) — labelled devnet, not mainnet. No mainnet human
 signature is claimed until one is actually signed and read back.
 
-**Live Mainnet Proof (Tx Hash):** _pending the builder's own mainnet
-Memo signature — this slot is filled only with a verified signature and
-explorer read-back, never a bot transaction._
+**Live Mainnet Proof (Tx Hash):** [`4GiTgYRM2L8zP324kzEbpNYBkvnx4ufo74TuBtK1B8m3q9uD56cPariMX5xaFTcty3ZP5nY6kpxPGxikMfeUcuuj`](https://solscan.io/tx/4GiTgYRM2L8zP324kzEbpNYBkvnx4ufo74TuBtK1B8m3q9uD56cPariMX5xaFTcty3ZP5nY6kpxPGxikMfeUcuuj) (slot 479,082,237)
 
 **Roadmap (not live, not claimed):** push/email delivery for alerts,
 more venues and markets, historical risk charts, and a hosted indexer
