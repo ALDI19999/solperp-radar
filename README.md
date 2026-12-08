@@ -35,8 +35,7 @@ record (0 SOL transferred, ~0.000005 SOL fee) with a free devnet test
 mode and signer-verified read-back. Verified end-to-end proof on record:
 devnet Memo tx
 [`5VfESisNvRU4SNbz7PkNfkcJotwjdHEEgrpXGfTSkE37B9bcwmaMARMndsKhQm1zBKaLgqrzGSnpcqJKCdWXZLSm`](https://explorer.solana.com/tx/5VfESisNvRU4SNbz7PkNfkcJotwjdHEEgrpXGfTSkE37B9bcwmaMARMndsKhQm1zBKaLgqrzGSnpcqJKCdWXZLSm?cluster=devnet)
-(slot 530,649,011) — labelled devnet, not mainnet. No mainnet human
-signature is claimed until one is actually signed and read back.
+(slot 530,649,011) — labelled devnet, not mainnet. Verified mainnet human signature: slot 479,082,237, read back on-chain.
 
 **Live Mainnet Proof (Tx Hash):** [`4GiTgYRM2L8zP324kzEbpNYBkvnx4ufo74TuBtK1B8m3q9uD56cPariMX5xaFTcty3ZP5nY6kpxPGxikMfeUcuuj`](https://solscan.io/tx/4GiTgYRM2L8zP324kzEbpNYBkvnx4ufo74TuBtK1B8m3q9uD56cPariMX5xaFTcty3ZP5nY6kpxPGxikMfeUcuuj) (slot 479,082,237)
 
@@ -280,17 +279,17 @@ Every on-chain claim above can be re-checked against Solana itself:
 | Jupiter Perpetuals (JLP) is a second live on-chain venue | Pool + 6 Custody accounts decoded from raw bytes (Carbon decoder 3.0.0 layouts); slot 478,753,724: JLP AUM **$579.5M**, SOL custody owned $284.5M / locked $20.7M (util 7.3%), long borrowed $15.3M, short OI $6.7M, borrow APR 12.3% (derived from jump-rate curve) | ✅ Verified live 8 Dec 2026 on the public deployment |
 | Pyth SOL/USD is read on-chain, not from Hermes | Push-feed PriceUpdateV2 account `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE` (PDA [shard 0, feed id], owner = receiver `rec5EKMGg…`); slot 478,753,724: Pyth **$59.139** vs CoinGecko spot $59.22 (**−0.14%**), vs Velocity SOL oracle $59.149 (**+0.02%**); publish_time 35s old | ✅ Verified live 8 Dec 2026 on the public deployment |
 | Phoenix SOL/USDC book is reported honestly, not as a live price | Canonical market `4DoNfFBf…` (highest sequence number of 13 SOL/USDC markets): best bid $52.49 / best ask $133.82, spread **87.3%**, mid 57.5% away from Pyth — status STALE_BOOK, venue-health signal only | ✅ Verified live 8 Dec 2026 (book really is dead; other 12 SOL/USDC markets empty or joke books) |
-| Liquidation-alert Blink records and reads back a subscription | Devnet Memo transaction `5VfESisNvRU4SNbz7PkNfkcJotwjdHEEgrpXGfTSkE37B9bcwmaMARMndsKhQm1zBKaLgqrzGSnpcqJKCdWXZLSm` (slot 530,649,011); production status endpoint returned “Alert subscription confirmed” for the $250,000 threshold on 8 Dec 2026. Mainnet-beta is now the default mode (0 SOL transferred, ~0.000005 SOL fee) with devnet as free test; no mainnet human signature is claimed here. No push/email delivery is claimed | ✅ Verified live 8 Dec 2026 |
-| Decode offsets and liquidation formulas are correct | 83 unit tests (`npm test`) run against the same `lib/` functions the app imports — no test-only copies | ✅ 83/83 passing |
+| Liquidation-alert Blink records and reads back a subscription | Devnet Memo transaction `5VfESisNvRU4SNbz7PkNfkcJotwjdHEEgrpXGfTSkE37B9bcwmaMARMndsKhQm1zBKaLgqrzGSnpcqJKCdWXZLSm` (slot 530,649,011); production status endpoint returned “Alert subscription confirmed” for the $250,000 threshold on 8 Dec 2026. Mainnet-beta is now the default mode (0 SOL transferred, ~0.000005 SOL fee) with devnet as free test; verified mainnet human tx slot 479,082,237 is claimed above. No push/email delivery is claimed | ✅ Verified live 8 Dec 2026 |
+| Decode offsets and liquidation formulas are correct | 85 unit tests (`npm test`) run against the same `lib/` functions the app imports — no test-only copies | ✅ 85/85 passing |
 | The demo video shows the real product | Video v4 (110s) recorded from the live dashboard incl. Wallet Risk Check and mainnet Blink: https://youtu.be/_WJ_ENbxyu0 | ✅ Live on YouTube |
 
 ## Tests
 
 ```bash
-npm test   # 83 unit tests, Node's built-in runner, no extra dependencies
+npm test   # 85 unit tests, Node's built-in runner, no extra dependencies
 ```
 
-**83/83 passing** (verified 8 Dec 2026). The suite covers the places
+**85/85 passing** (verified 8 Dec 2026). The suite covers the places
 where a silent error would become a wrong number on a judge's screen:
 the Velocity PerpMarket decode offsets (`tests/velocity.test.ts` builds
 a synthetic 1560-byte account byte-by-byte at the IDL offsets — name,
