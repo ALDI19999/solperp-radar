@@ -19,6 +19,10 @@ import {
 // refreshed by scripts/fetch-last-good.mjs (same script the scheduled
 // workflow runs); a redeploy picks up the fresh copy.
 import bundledSnapshot from "../../../public/last-good.json";
+import {
+  LS_ATTEMPT_TIMEOUT_MS,
+  LS_RETRY_DELAY_MS,
+} from "../../../lib/timeout";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -141,7 +145,7 @@ async function getLiquidState(): Promise<{
   let lastErr: unknown = null;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const ls = await fetchJson(LS_URL);
+      const ls = await fetchJson(LS_URL, LS_ATTEMPT_TIMEOUT_MS);
       const data: Record<string, unknown> = { ...shapeLs(ls), source: "live" };
       const liq = data.liquidations24h as { totalUsd?: unknown } | null;
       if (typeof liq?.totalUsd === "number" && Number.isFinite(liq.totalUsd)) {
@@ -166,7 +170,7 @@ async function getLiquidState(): Promise<{
     } catch (e) {
       lastErr = e;
       if (attempt === 0) {
-        await new Promise((r) => setTimeout(r, 1200));
+        await new Promise((r) => setTimeout(r, LS_RETRY_DELAY_MS));
       }
     }
   }

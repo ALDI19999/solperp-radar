@@ -31,6 +31,18 @@ test("sample wallets: 3 real presets, valid pubkeys, both kinds present", () => 
   assert.equal(addrs.size, SAMPLE_WALLETS.length);
 });
 
+test("sample labels never overclaim decoded positions", () => {
+  // Live-verified 8 Dec 2026: the third sample's Drift account holds 3
+  // frozen positions but only the SOL-PERP one is priced/shown (2 non-SOL
+  // excluded, partial read). The label must say so, not "3 positions".
+  for (const s of SAMPLE_WALLETS) {
+    assert.ok(!/\b3 frozen\b/.test(s.label), s.label);
+  }
+  const partial = SAMPLE_WALLETS.find((s) => s.id === "drift-frozen-partial");
+  assert.ok(partial, "partial-read sample present");
+  assert.match(partial.label, /partial read/);
+});
+
 test("?wallet= parsing: valid passes, junk/absent -> null", () => {
   const w = SAMPLE_WALLETS[0].address;
   assert.equal(parseWalletParam(`?wallet=${w}`), w);

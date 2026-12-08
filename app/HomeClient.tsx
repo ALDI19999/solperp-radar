@@ -15,6 +15,7 @@ import {
   walletParamState,
 } from "@/lib/samples";
 import { isValidSolanaAddress } from "@/lib/address";
+import { CLIENT_LEG_TIMEOUT_MS } from "@/lib/timeout";
 
 type AnyRec = Record<string, any>;
 
@@ -195,7 +196,7 @@ export default function HomeClient({
       });
     const get = async (path: string) => {
       const ctl = new AbortController();
-      const timer = setTimeout(() => ctl.abort(), 12_000);
+      const timer = setTimeout(() => ctl.abort(), CLIENT_LEG_TIMEOUT_MS);
       try {
         const r = await fetch(path, { signal: ctl.signal });
         const j = await r.json();

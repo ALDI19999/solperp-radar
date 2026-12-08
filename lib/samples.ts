@@ -8,7 +8,10 @@
 //   drift-frozen  : 1 Drift v2 SOL-PERP long, frozen since the protocol
 //                   paused (AMM state frozen at slot 410,366,402);
 //                   shown with NO risk score.
-//   drift-frozen-3: 3 Drift v2 positions, all frozen, no risk score.
+//   drift-frozen-partial: Drift account holds 3 frozen positions, but only
+//                   the SOL-PERP one has a frozen reference price in this
+//                   route; the 2 non-SOL positions are excluded and the UI
+//                   labels the result a partial read. Never claim 3 shown.
 import { isValidSolanaAddress } from "./address.ts";
 import type { AlertCluster } from "./clusters.ts";
 
@@ -33,8 +36,8 @@ export const SAMPLE_WALLETS: SampleWallet[] = [
     kind: "drift-frozen",
   },
   {
-    id: "drift-frozen-3",
-    label: "1-Click: 3 frozen Drift v2 positions",
+    id: "drift-frozen-partial",
+    label: "1-Click: frozen Drift v2 SOL-PERP (partial read)",
     address: "HBEgiWM5z2ARWAMSsFDxQzKH2SQ7e6BWJDA2HJL4AUy7",
     kind: "drift-frozen",
   },
