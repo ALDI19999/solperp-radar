@@ -157,16 +157,37 @@ test("status metadata: found subscription is quoted, missing one is honest", () 
       slot: 478759832,
     },
     WATCH
-  ) as { title: string; description: string };
+  ) as {
+    title: string;
+    description: string;
+    links: { actions: Array<{ label: string; href: string }> };
+  };
   assert.match(withSub.title, /confirmed/);
   assert.match(withSub.description, /\$250,000/);
   assert.match(withSub.description, /5abcDEF1/);
   assert.match(withSub.description, /478759832/);
+  // Status-card linked action must be absolute (same as the main action href).
+  const subscribe = withSub.links.actions.find((a) => a.label === "Subscribe to alerts");
+  assert.ok(subscribe);
+  assert.equal(
+    subscribe.href,
+    "https://solperp-radar.vercel.app/api/actions/alert?wallet={wallet}&threshold={threshold}"
+  );
+  const openRadar = withSub.links.actions.find((a) => a.label === "Open the Radar");
+  assert.ok(openRadar);
+  assert.ok(openRadar.href.startsWith("https://solperp-radar.vercel.app"));
 
   const without = alertStatusMetadata(null, WATCH) as {
     title: string;
     description: string;
+    links: { actions: Array<{ label: string; href: string }> };
   };
   assert.match(without.title, /No alert subscription yet/);
   assert.match(without.description, /No alert subscription found yet/);
+  const subscribeEmpty = without.links.actions.find((a) => a.label === "Subscribe to alerts");
+  assert.ok(subscribeEmpty);
+  assert.equal(
+    subscribeEmpty.href,
+    "https://solperp-radar.vercel.app/api/actions/alert?wallet={wallet}&threshold={threshold}"
+  );
 });

@@ -203,7 +203,7 @@ export function alertStatusMetadata(sub: AlertSubscription | null, address: stri
       actions: [
         {
           label: "Subscribe to alerts",
-          href: `${ALERT_ACTION_PATH}?wallet={wallet}&threshold={threshold}`,
+          href: `${ALERT_ACTION_URL}?wallet={wallet}&threshold={threshold}`,
           parameters: [
             {
               name: "wallet",
