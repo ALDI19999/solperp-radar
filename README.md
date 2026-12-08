@@ -1,6 +1,6 @@
 # SolPerp Radar — Solana Perps Risk Radar
 
-**Non-custodial Solana Perps intelligence + Blink execution-trigger layer.**
+**Non-custodial Solana Perps intelligence + Mainnet Memo Alert Blink (0 SOL moved).**
 Zero custody — no funds held, no smart-contract drain risk; transparent
 on-chain verification of every number; instant on-chain action via Solana
 Blink. Live liquidation, margin, funding-rate and open-interest monitor for

@@ -428,14 +428,16 @@ export default function HomeClient({
         </div>
         <div className="badge-row">
           <span
-            className={`badge ${!lastUpdate || errors.length > 0 || lsStale ? "warn" : "live"}`}
+            className={`badge ${!lastUpdate || errors.length > 0 ? "warn" : "live"}`}
           >
             <span className="ok-dot" />{" "}
             {!lastUpdate
               ? "CONNECTING"
-              : errors.length > 0 || lsStale
+              : errors.length > 0
                 ? "DEGRADED"
-                : "LIVE"}{" "}
+                : lsStale
+                  ? "MAINNET LIVE · 1 secondary feed stale"
+                  : "LIVE"}{" "}
             · auto-refresh 15s
           </span>
           <span className="badge">Solana mainnet</span>
