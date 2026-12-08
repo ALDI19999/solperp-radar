@@ -17,6 +17,7 @@ import {
   PYTH_RECEIVER_PROGRAM,
   PYTH_SOL_USD_ACCOUNT,
 } from "@/lib/pyth";
+import { withTimeout } from "@/lib/timeout";
 
 const RPC = "https://api.mainnet-beta.solana.com";
 
@@ -47,9 +48,10 @@ export async function GET() {
   try {
     const { Connection, PublicKey } = await import("@solana/web3.js");
     const conn = new Connection(RPC, "confirmed");
-    const info = await conn.getAccountInfo(
-      new PublicKey(PYTH_SOL_USD_ACCOUNT),
-      "confirmed"
+    const info = await withTimeout(
+      conn.getAccountInfo(new PublicKey(PYTH_SOL_USD_ACCOUNT), "confirmed"),
+      8000,
+      "Pyth on-chain read"
     );
     if (!info) throw new Error("Pyth SOL/USD account not found");
     if (info.owner.toBase58() !== PYTH_RECEIVER_PROGRAM) {

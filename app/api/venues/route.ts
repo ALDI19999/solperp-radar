@@ -113,6 +113,10 @@ async function getOkx(): Promise<Record<string, unknown>[]> {
       }
     })
   );
+  const order = ["SOL", "BTC", "ETH"];
+  rows.sort(
+    (a, b) => order.indexOf(String(a.symbol)) - order.indexOf(String(b.symbol))
+  );
   okxCache = { at: Date.now(), rows };
   return rows;
 }
@@ -187,12 +191,12 @@ async function readPersistentLastGood(): Promise<SnapshotFile | null> {
 }
 
 const OKX_LIQ = [
-  { symbol: "SOL", uly: "SOL-USD" },
-  { symbol: "BTC", uly: "BTC-USD" },
-  { symbol: "ETH", uly: "ETH-USD" },
+  { symbol: "SOL", uly: "SOL-USD", instId: "SOL-USD-SWAP" },
+  { symbol: "BTC", uly: "BTC-USD", instId: "BTC-USD-SWAP" },
+  { symbol: "ETH", uly: "ETH-USD", instId: "ETH-USD-SWAP" },
 ];
 
-// Second liquidation source: OKX public liquidation-orders. Sums sz*bkPx
+// Second liquidation source: OKX public liquidation-orders. Sums contracts × ctVal
 // over the single page of recent filled orders per asset. OKX failures
 // never block the Liquid State leg — they surface as
 // okxLiquidationsError and the field is omitted.
@@ -208,21 +212,40 @@ async function getOkxLiquidations(): Promise<{
   let anyOk = false;
   let lastErr = "";
   await Promise.all(
-    OKX_LIQ.map(async ({ symbol, uly }) => {
+    OKX_LIQ.map(async ({ symbol, uly, instId }) => {
       try {
-        const j = await fetchJson(
-          `https://www.okx.com/api/v5/public/liquidation-orders?instType=SWAP&uly=${uly}&state=filled`
-        );
+        const [j, instrument] = await Promise.all([
+          fetchJson(
+            `https://www.okx.com/api/v5/public/liquidation-orders?instType=SWAP&uly=${uly}&state=filled`
+          ),
+          fetchJson(
+            `https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId=${instId}`
+          ),
+        ]);
         const details = extractOkxDetails(j);
-        if (!details) {
-          throw new Error("unexpected OKX liquidation response shape");
+        const spec = instrument?.data?.[0];
+        const contractValueUsd = Number(spec?.ctVal);
+        const contractMultiplier = Number(spec?.ctMult ?? 1);
+        if (
+          !details ||
+          spec?.instId !== instId ||
+          spec?.ctType !== "inverse" ||
+          spec?.ctValCcy !== "USD" ||
+          !Number.isFinite(contractValueUsd) ||
+          contractValueUsd <= 0 ||
+          !Number.isFinite(contractMultiplier) ||
+          contractMultiplier <= 0
+        ) {
+          throw new Error("unexpected OKX liquidation/instrument shape");
         }
-        const s = sumOkxOrders(details);
+        const s = sumOkxOrders(details, contractValueUsd, contractMultiplier);
         perAsset[symbol] = {
           totalUsd: s.totalUsd,
           ordersCount: s.ordersCount,
           windowStart: s.windowStart,
           windowEnd: s.windowEnd,
+          contractValueUsd,
+          contractMultiplier,
         };
         totalUsd += s.totalUsd;
         anyOk = true;
@@ -238,7 +261,7 @@ async function getOkxLiquidations(): Promise<{
     asOf: new Date().toISOString(),
     venue: "OKX",
     coverage:
-      "OKX only — partial coverage (single page of recent filled orders per asset, not global liquidations)",
+      "OKX only — partial coverage (single page of recent filled inverse-contract orders per asset; USD = contracts × ctVal; not a complete 24h or global total)",
   };
   okxLiqCache = { at: Date.now(), data };
   return { data };
@@ -254,12 +277,15 @@ export async function GET() {
       "persistent last-good snapshot (public/last-good.json, Liquid State's own last reading)",
     ],
   };
-  out.okx = await getOkx();
-  const ls = await getLiquidState();
+  const [okx, ls, okxLiq] = await Promise.all([
+    getOkx(),
+    getLiquidState(),
+    getOkxLiquidations(),
+  ]);
+  out.okx = okx;
   if (ls.data) out.liquidState = ls.data;
   else out.liquidStateError = ls.error;
-  const okxLiq = await getOkxLiquidations();
-  if (okxLiq.data) out.okxLiquidations24h = okxLiq.data;
+  if (okxLiq.data) out.okxLiquidationsPartial = okxLiq.data;
   else out.okxLiquidationsError = okxLiq.error;
   return NextResponse.json(out);
 }

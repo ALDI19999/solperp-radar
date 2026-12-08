@@ -143,7 +143,8 @@ test("mergeVenuesPayload: live payload with null liquidation total keeps last go
     liquidState: {
       asOf: "2026-12-08T08:22:03.291Z",
       liquidations24h: { totalUsd: null, longPct: null, topAsset: null },
-      regime: "Neutral",
+      regime: "Risk-on",
+      assets: [{ symbol: "SOL", fundingRate8hPct: 0.0123 }],
       stale: false,
       ageSec: 0,
       source: "live",
@@ -159,6 +160,13 @@ test("mergeVenuesPayload: live payload with null liquidation total keeps last go
   assert.equal(ls.ageSec, 20146); // one 15s refresh cycle older
   assert.equal(ls.source, "snapshot");
   assert.equal(ls.lastGoodAt, "2026-12-08T02:45:51.505Z");
+  assert.equal(ls.liquidationAsOf, "2026-12-08T02:45:51.505Z");
+  assert.equal(ls.asOf, "2026-12-08T08:22:03.291Z"); // fresh LS fields win
+  assert.equal(ls.regime, "Risk-on");
+  assert.equal(
+    (ls.assets as { fundingRate8hPct: number }[])[0].fundingRate8hPct,
+    0.0123
+  );
   assert.equal((merged.okx as unknown[]).length, 1); // fresh legs kept
 });
 
@@ -298,30 +306,33 @@ const OKX_SAMPLE = {
   ],
 };
 
-test("OKX aggregation: sum(sz*bkPx) over the returned page + window", () => {
+test("OKX aggregation: inverse contracts sum sz*ctVal, never sz*bkPx", () => {
   const details = extractOkxDetails(OKX_SAMPLE);
   assert.ok(details);
-  const sum = sumOkxOrders(details);
+  const sum = sumOkxOrders(details, 1); // SOL-USD-SWAP ctVal = $1/contract
   assert.equal(sum.ordersCount, 2);
-  // 284*59.32 + 847*60.91 = 16846.88 + 51590.77 = 68437.65
-  assert.ok(Math.abs(sum.totalUsd - 68437.65) < 1e-6, `totalUsd=${sum.totalUsd}`);
+  assert.equal(sum.totalUsd, 284 + 847);
   assert.equal(sum.windowStart, "2026-12-06T22:35:31.986Z");
   assert.equal(sum.windowEnd, "2026-12-07T20:30:44.848Z");
 });
 
-test("OKX aggregation: orders missing sz/bkPx are skipped, never zero-filled", () => {
-  const sum = sumOkxOrders([
-    { bkPx: "10", sz: "5", ts: 1000 },
-    { bkPx: null, sz: "5", ts: 2000 },
-    { sz: "5", ts: 3000 },
-    { bkPx: "abc", sz: "5", ts: 4000 },
-    null,
-    "junk",
-  ]);
-  assert.equal(sum.ordersCount, 1);
-  assert.equal(sum.totalUsd, 50);
+test("OKX aggregation: orders missing sz are skipped, never zero-filled", () => {
+  const sum = sumOkxOrders(
+    [
+      { bkPx: "10", sz: "5", ts: 1000 },
+      { bkPx: null, sz: "5", ts: 2000 },
+      { sz: "5", ts: 3000 },
+      { bkPx: "abc", sz: "5", ts: 4000 },
+      { bkPx: "10", ts: 5000 },
+      null,
+      "junk",
+    ],
+    100 // BTC-USD-SWAP ctVal = $100/contract
+  );
+  assert.equal(sum.ordersCount, 4);
+  assert.equal(sum.totalUsd, 2000);
   assert.equal(sum.windowStart, new Date(1000).toISOString());
-  assert.equal(sum.windowEnd, new Date(1000).toISOString());
+  assert.equal(sum.windowEnd, new Date(4000).toISOString());
 });
 
 test("OKX extraction: rejects non-zero code and missing details", () => {

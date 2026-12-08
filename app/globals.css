@@ -80,6 +80,7 @@ td.num, th.num { text-align: right; }
      horizontal scroll; page itself never scrolls sideways */
   table { font-size: 12px; }
   th, td { padding: 5px 6px; }
+  .field input, .field select { font-size: 16px; }
   .price-big { font-size: 34px; }
   .wrap { padding: 14px 10px 36px; }
 }
@@ -113,6 +114,11 @@ td.num, th.num { text-align: right; }
   background: var(--panel-2); color: var(--text); font-size: 13px; cursor: pointer;
 }
 .share-row button:hover { border-color: var(--accent-2); }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+a:focus-visible, button:focus-visible, input:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+}
 .gauge { height: 10px; border-radius: 999px; background: linear-gradient(90deg, var(--red), var(--amber) 45%, var(--green)); position: relative; margin: 8px 0 4px; }
 .gauge .marker { position: absolute; top: -4px; width: 3px; height: 18px; background: #fff; border-radius: 2px; }
 .kv { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #1a2230; font-size: 14px; }

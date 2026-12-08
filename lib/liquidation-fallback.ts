@@ -54,17 +54,24 @@ export function mergeVenuesPayload(
     typeof prevLs.ageSec === "number" && Number.isFinite(prevLs.ageSec)
       ? prevLs.ageSec
       : 0;
+  const lastGoodAt =
+    (prevLs.lastGoodAt as string | undefined) ??
+    (prevLs.asOf as string | undefined) ??
+    null;
   return {
     ...next,
     liquidState: {
+      // Fresh non-liquidation fields (assets/funding/regime/asOf) win when
+      // the live payload has them; only the liquidation leg is retained.
       ...prevLs,
+      ...(nextLs ?? {}),
+      liquidations24h: prevLs.liquidations24h,
       stale: true,
       ageSec: prevAge + cycleSec,
       source: (prevLs.source as string | undefined) ?? "memory",
-      lastGoodAt:
-        (prevLs.lastGoodAt as string | undefined) ??
-        (prevLs.asOf as string | undefined) ??
-        null,
+      liquidationSource: (prevLs.source as string | undefined) ?? "memory",
+      liquidationAsOf: lastGoodAt,
+      lastGoodAt,
     },
   };
 }
@@ -220,9 +227,17 @@ export interface OkxOrderSum {
   windowEnd: string | null; // ISO of newest order seen
 }
 
-// Aggregate one asset's OKX liquidation orders: sum(sz * bkPx).
-// Orders missing a finite sz or bkPx are skipped, never zero-filled.
-export function sumOkxOrders(details: unknown[]): OkxOrderSum {
+// Aggregate one inverse-contract asset's OKX liquidation orders.
+// `sz` is a contract count, not base units: USD notional is
+// sz * ctVal (USD per contract) * ctMult. Multiplying by bkPx would
+// count the price twice (the 8 Dec production bug: $165M instead of a
+// partial-page total in the hundreds of thousands). Orders missing a
+// finite sz are skipped, never zero-filled.
+export function sumOkxOrders(
+  details: unknown[],
+  contractValueUsd: number,
+  contractMultiplier = 1
+): OkxOrderSum {
   let totalUsd = 0;
   let ordersCount = 0;
   let minTs = Infinity;
@@ -233,21 +248,18 @@ export function sumOkxOrders(details: unknown[]): OkxOrderSum {
     // Reject null/boolean/empty values BEFORE Number(): Number(null) is 0
     // and Number("") is 0, which would silently count a broken order.
     const szRaw = rec.sz;
-    const pxRaw = rec.bkPx;
-    if (
-      (typeof szRaw !== "string" && typeof szRaw !== "number") ||
-      (typeof pxRaw !== "string" && typeof pxRaw !== "number")
-    )
-      continue;
-    if (
-      (typeof szRaw === "string" && szRaw.trim() === "") ||
-      (typeof pxRaw === "string" && pxRaw.trim() === "")
-    )
-      continue;
+    if (typeof szRaw !== "string" && typeof szRaw !== "number") continue;
+    if (typeof szRaw === "string" && szRaw.trim() === "") continue;
     const sz = Number(szRaw);
-    const px = Number(pxRaw);
-    if (!Number.isFinite(sz) || !Number.isFinite(px)) continue;
-    totalUsd += sz * px;
+    if (
+      !Number.isFinite(sz) ||
+      !Number.isFinite(contractValueUsd) ||
+      contractValueUsd <= 0 ||
+      !Number.isFinite(contractMultiplier) ||
+      contractMultiplier <= 0
+    )
+      continue;
+    totalUsd += sz * contractValueUsd * contractMultiplier;
     ordersCount++;
     const ts = Number(rec.ts ?? rec.time);
     if (Number.isFinite(ts)) {

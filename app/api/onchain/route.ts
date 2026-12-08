@@ -61,6 +61,7 @@ import {
   JUPITER_POOL,
 } from "@/lib/jupiter";
 import { summarizeBook } from "@/lib/phoenix";
+import { withTimeout } from "@/lib/timeout";
 
 const RPC = "https://api.mainnet-beta.solana.com";
 const VELOCITY_PROGRAM = "vELoC1audYbSYVRXn1vPaV8Axoa9oU6BYmNGZZBDZ1P";
@@ -151,7 +152,7 @@ export async function GET() {
     };
     const velAddrs = [0, 1, 2, 3, 4].map((i) => pda(velProg, i));
     const driftSol = pda(driftProg, 0);
-    const slot = await conn.getSlot("confirmed");
+    const slot = await withTimeout(conn.getSlot("confirmed"), 8000, "Solana slot read");
     out.slot = slot;
     const nowSec = Math.floor(Date.now() / 1000);
 
@@ -162,18 +163,30 @@ export async function GET() {
       (c) => new PublicKey(c.address)
     );
     const [vdInfos, jpInfos, phoenixRes, spot] = await Promise.all([
-      conn.getMultipleAccountsInfo([...velAddrs, driftSol], "confirmed"),
-      conn.getMultipleAccountsInfo(
-        [pythAddr, jupPoolAddr, ...jupCustodyAddrs],
-        "confirmed"
+      withTimeout(
+        conn.getMultipleAccountsInfo([...velAddrs, driftSol], "confirmed"),
+        10000,
+        "Velocity/Drift account read"
+      ),
+      withTimeout(
+        conn.getMultipleAccountsInfo(
+          [pythAddr, jupPoolAddr, ...jupCustodyAddrs],
+          "confirmed"
+        ),
+        10000,
+        "Pyth/Jupiter account read"
       ),
       (async () => {
         try {
           const { MarketState } = await import("@ellipsis-labs/phoenix-sdk");
-          const m = await MarketState.loadFromAddress({
-            connection: conn,
-            address: new PublicKey(PHOENIX_SOL_USDC),
-          });
+          const m = await withTimeout(
+            MarketState.loadFromAddress({
+              connection: conn,
+              address: new PublicKey(PHOENIX_SOL_USDC),
+            }),
+            8000,
+            "Phoenix book read"
+          );
           const h = m.data.header;
           const baseMint = h.baseParams.mintKey.toBase58();
           const quoteMint = h.quoteParams.mintKey.toBase58();

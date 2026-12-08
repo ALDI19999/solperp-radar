@@ -14,11 +14,10 @@ type AnyRec = Record<string, any>;
 const fmtUsd = (n: number | null | undefined, dp = 0) =>
   n == null || !isFinite(n)
     ? "—"
-    : "$" +
-      n.toLocaleString("en-US", {
+    : `${n < 0 ? "-$" : "$"}${Math.abs(n).toLocaleString("en-US", {
         minimumFractionDigits: dp,
         maximumFractionDigits: dp,
-      });
+      })}`;
 const fmtNum = (n: number | null | undefined, dp = 2) =>
   n == null || !isFinite(n)
     ? "—"
@@ -28,16 +27,18 @@ const fmtNum = (n: number | null | undefined, dp = 2) =>
       });
 const fmtPct = (n: number | null | undefined, dp = 2) =>
   n == null || !isFinite(n) ? "—" : `${n >= 0 ? "+" : ""}${n.toFixed(dp)}%`;
-const fmtCompact = (n: number | null | undefined) =>
-  n == null || !isFinite(n)
-    ? "—"
-    : n >= 1e9
-      ? `$${(n / 1e9).toFixed(2)}B`
-      : n >= 1e6
-        ? `$${(n / 1e6).toFixed(1)}M`
-        : fmtUsd(n);
+const fmtCompact = (n: number | null | undefined) => {
+  if (n == null || !isFinite(n)) return "—";
+  const sign = n < 0 ? "-" : "";
+  const abs = Math.abs(n);
+  return abs >= 1e9
+    ? `${sign}$${(abs / 1e9).toFixed(2)}B`
+    : abs >= 1e6
+      ? `${sign}$${(abs / 1e6).toFixed(1)}M`
+      : fmtUsd(n);
+};
 const timeOf = (iso?: string) =>
-  iso ? new Date(iso).toLocaleTimeString("en-GB") : "—";
+  iso ? new Date(iso).toLocaleTimeString("en-GB", { timeZone: "UTC" }) : "—";
 
 // A real wallet with live Velocity positions (verified on-chain 8 Dec
 // 2026: 3 open positions, 3 markets) — the "Try a live example" button.
@@ -85,25 +86,35 @@ export default function HomeClient({
   const [walletLoading, setWalletLoading] = useState(false);
   const [walletErr, setWalletErr] = useState<string>("");
   const walletAutoRan = useRef(false);
+  const walletRequestId = useRef(0);
+  const fetchInFlight = useRef(false);
 
   const checkWallet = useCallback(async (addr: string) => {
     const a = addr.trim();
     if (!a) return;
+    const requestId = ++walletRequestId.current;
     setWallet(a);
     setWalletLoading(true);
     setWalletErr("");
     setWalletResult(null);
     try {
-      const r = await fetch(
-        `/api/wallet-risk?address=${encodeURIComponent(a)}`
-      );
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 15_000);
+      let r: Response;
+      try {
+        r = await fetch(`/api/wallet-risk?address=${encodeURIComponent(a)}`, {
+          signal: ctl.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
       const j = await r.json();
       if (!r.ok) throw new Error(j?.error || `HTTP ${r.status}`);
-      setWalletResult(j);
+      if (requestId === walletRequestId.current) setWalletResult(j);
     } catch (e) {
-      setWalletErr(String(e));
+      if (requestId === walletRequestId.current) setWalletErr(String(e));
     } finally {
-      setWalletLoading(false);
+      if (requestId === walletRequestId.current) setWalletLoading(false);
     }
   }, []);
 
@@ -150,49 +161,63 @@ export default function HomeClient({
   };
 
   const fetchAll = useCallback(async () => {
-    const errs: string[] = [];
+    if (fetchInFlight.current) return;
+    fetchInFlight.current = true;
+    let successes = 0;
+    const setLegError = (leg: string, error?: unknown) =>
+      setErrors((prev) => {
+        const rest = prev.filter((e) => !e.startsWith(`${leg}:`));
+        return error ? [...rest, `${leg}: ${String(error)}`] : rest;
+      });
     const get = async (path: string) => {
-      const r = await fetch(path);
-      const j = await r.json();
-      if (!r.ok) throw new Error(j?.error || `HTTP ${r.status}`);
-      return j;
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 12_000);
+      try {
+        const r = await fetch(path, { signal: ctl.signal });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j?.error || `HTTP ${r.status}`);
+        return j;
+      } finally {
+        clearTimeout(timer);
+      }
     };
-    // All five legs in parallel: the liquidation leg used to be fetched
-    // LAST in a sequential chain (behind the slow on-chain read), so on
-    // a fresh load the panel could not fill for ~10s (cold starts
-    // included). Each leg still fails independently and is reported.
-    const [p, c, d, o, v] = await Promise.allSettled([
-      get("/api/price"),
-      get("/api/chain"),
-      get("/api/drift"),
-      get("/api/onchain"),
-      get("/api/venues"),
-    ]);
-    if (p.status === "fulfilled") {
-      setPrice(p.value);
-      if (typeof p.value.price === "number")
-        setHistory((h) => [...h.slice(-59), p.value.price]);
-    } else {
-      errs.push(`price: ${String(p.reason)}`);
+    const leg = async (
+      name: string,
+      path: string,
+      apply: (value: AnyRec) => void
+    ) => {
+      try {
+        const value = await get(path);
+        successes++;
+        apply(value);
+        setLegError(name);
+      } catch (e) {
+        setLegError(name, e);
+      }
+    };
+    try {
+      // Each panel updates as its own leg lands; one slow feed no longer
+      // holds every other panel behind a Promise.allSettled barrier.
+      await Promise.all([
+        leg("price", "/api/price", (value) => {
+          setPrice(value);
+          if (typeof value.price === "number")
+            setHistory((h) => [...h.slice(-59), value.price]);
+        }),
+        leg("chain", "/api/chain", setChain),
+        leg("drift", "/api/drift", setDrift),
+        leg("onchain", "/api/onchain", setOnchain),
+        leg("venues", "/api/venues", (value) =>
+          setVenues((prev) => mergeVenuesPayload(prev, value))
+        ),
+      ]);
+      if (successes > 0)
+        setLastUpdate(
+          new Date().toLocaleTimeString("en-GB", { timeZone: "UTC" })
+        );
+    } finally {
+      fetchInFlight.current = false;
     }
-    if (c.status === "fulfilled") setChain(c.value);
-    else errs.push(`chain: ${String(c.reason)}`);
-    if (d.status === "fulfilled") setDrift(d.value);
-    else errs.push(`drift: ${String(d.reason)}`);
-    if (o.status === "fulfilled") setOnchain(o.value);
-    else errs.push(`onchain: ${String(o.reason)}`);
-    if (v.status === "fulfilled") {
-      const val = v.value;
-      // Never let a payload that lost its liquidState leg wipe the last
-      // good liquidation reading: the route answers HTTP 200 with
-      // liquidStateError when the live feed fails, and a naive setVenues
-      // would blank a filled panel on exactly those cycles.
-      setVenues((prev) => mergeVenuesPayload(prev, val));
-    } else {
-      errs.push(`venues: ${String(v.reason)}`);
-    }
-    setErrors(errs);
-    setLastUpdate(new Date().toLocaleTimeString("en-GB"));
   }, []);
 
   useEffect(() => {
@@ -377,11 +402,19 @@ export default function HomeClient({
           </p>
         </div>
         <div className="badge-row">
-          <span className="badge live">
-            <span className="ok-dot" /> LIVE · auto-refresh 15s
+          <span
+            className={`badge ${!lastUpdate || errors.length > 0 || lsStale ? "warn" : "live"}`}
+          >
+            <span className="ok-dot" />{" "}
+            {!lastUpdate
+              ? "CONNECTING"
+              : errors.length > 0 || lsStale
+                ? "DEGRADED"
+                : "LIVE"}{" "}
+            · auto-refresh 15s
           </span>
           <span className="badge">Solana mainnet</span>
-          <span className="badge">Last update {lastUpdate || "…"}</span>
+          <span className="badge">Last update {lastUpdate ? `${lastUpdate} UTC` : "…"}</span>
         </div>
       </header>
 
@@ -394,11 +427,18 @@ export default function HomeClient({
 
       <div className="alerts">
         {alerts.length === 0 ? (
-          <span className="alert green">
-            No elevated risk signals right now. Alerts fire only when a
-            threshold breaks: on-chain mark premium ±0.10%, 24h liquidations
-            $1.0M / $5.0M, a modelled liquidation cluster ≥ $250K within ±3%
-            of spot, or on-chain AMM state older than ~5 minutes.
+          <span
+            className={`alert ${!lastUpdate || errors.length > 0 || lsStale ? "amber" : "green"}`}
+          >
+            {!lastUpdate
+              ? "Connecting to live feeds — risk signals are not confirmed yet."
+              : errors.length > 0 || lsStale
+                ? "No threshold break is confirmed in the available data, but at least one feed is degraded or stale — treat this as incomplete, not an all-clear."
+                : "No elevated risk signals right now."}{" "}
+            Alerts fire only when a threshold breaks: on-chain mark premium
+            ±0.10%, 24h liquidations $1.0M / $5.0M, a modelled liquidation
+            cluster ≥ $250K within ±3% of spot, or on-chain AMM state older
+            than ~5 minutes.
           </span>
         ) : (
           alerts.map((a, i) => (
@@ -555,9 +595,11 @@ export default function HomeClient({
           )}
           <div className="src">
             Source: liquidstate.tech free agent API
-            {venues?.liquidState?.asOf
-              ? ` · as of ${timeOf(venues.liquidState.asOf)} UTC`
-              : ""}
+            {venues?.liquidState?.stale
+              ? ` · liquidation reading as of ${timeOf(venues.liquidState.liquidationAsOf ?? venues.liquidState.lastGoodAt)} UTC`
+              : venues?.liquidState?.asOf
+                ? ` · as of ${timeOf(venues.liquidState.asOf)} UTC`
+                : ""}
             . Totals across tracked venues.
           </div>
         </div>
@@ -670,7 +712,7 @@ export default function HomeClient({
               {velMarkets.length === 0 && (
                 <tr>
                   <td colSpan={12} style={{ color: "var(--muted)" }}>
-                    Loading on-chain markets…
+                    {onchain?.error ? "On-chain markets unavailable." : "Loading on-chain markets…"}
                   </td>
                 </tr>
               )}
@@ -814,7 +856,7 @@ export default function HomeClient({
               {jupCustodies.length === 0 && (
                 <tr>
                   <td colSpan={10} style={{ color: "var(--muted)" }}>
-                    Loading Jupiter custodies…
+                    {onchain?.jupiter?.error ? "Jupiter custodies unavailable." : "Loading Jupiter custodies…"}
                   </td>
                 </tr>
               )}
@@ -859,11 +901,11 @@ export default function HomeClient({
       <div className="card">
         <h2>
           Perp markets — live{" "}
-          <span className="sub">mark price, funding, open interest</span>
+          <span className="sub">last price, funding, open interest</span>
         </h2>
         <p className="note">
           CEX reference: SOL/BTC/ETH perpetuals from the OKX public API —
-          mark price, funding rate and open interest, refreshed every 15
+          last price, funding rate and open interest, refreshed every 15
           seconds. For Solana-native on-chain state, see the Velocity and
           Jupiter panels above.
         </p>
@@ -873,13 +915,9 @@ export default function HomeClient({
             <thead>
               <tr>
                 <th>Market</th>
-                <th className="num">Mark</th>
-                <th className="num">Oracle</th>
-                <th className="num">Basis</th>
+                <th className="num">Last</th>
                 <th className="num">Funding / 8h</th>
                 <th className="num">Funding APR</th>
-                <th className="num">OI long</th>
-                <th className="num">OI short</th>
                 <th className="num">OI total</th>
               </tr>
             </thead>
@@ -889,17 +927,7 @@ export default function HomeClient({
                   <td>
                     <b>{m.symbol}-PERP</b>
                   </td>
-                  <td className="num">{fmtUsd(m.markPrice, 2)}</td>
-                  <td className="num">{fmtUsd(m.oraclePrice, 2)}</td>
-                  <td
-                    className="num"
-                    style={{
-                      color:
-                        (m.basisPct ?? 0) >= 0 ? "var(--green)" : "var(--red)",
-                    }}
-                  >
-                    {fmtPct(m.basisPct)}
-                  </td>
+                  <td className="num">{fmtUsd(m.lastPrice, 2)}</td>
                   <td className="num">{fmtPct(m.fundingRateHourlyPct * 8)}</td>
                   <td
                     className="num"
@@ -912,8 +940,6 @@ export default function HomeClient({
                   >
                     {fmtPct(m.fundingAprPct, 1)}
                   </td>
-                  <td className="num">{fmtCompact(m.openInterestLongUsd)}</td>
-                  <td className="num">{fmtCompact(m.openInterestShortUsd)}</td>
                   <td className="num">
                     <b>{fmtCompact(m.openInterestTotalUsd)}</b>
                   </td>
@@ -921,8 +947,8 @@ export default function HomeClient({
               ))}
               {(!drift?.markets || drift.markets.length === 0) && (
                 <tr>
-                  <td colSpan={9} style={{ color: "var(--muted)" }}>
-                    Loading markets…
+                  <td colSpan={5} style={{ color: "var(--muted)" }}>
+                    {drift?.error ? "Market feed unavailable." : "Loading markets…"}
                   </td>
                 </tr>
               )}
@@ -956,7 +982,7 @@ export default function HomeClient({
                 <b>
                   OI feed interrupted — bands are modelled from the last
                   good OI reading ({fmtCompact(lastOi!.v)},{" "}
-                  {new Date(lastOi!.at).toLocaleTimeString("en-GB")} UTC, ~
+                  {new Date(lastOi!.at).toLocaleTimeString("en-GB", { timeZone: "UTC" })} UTC, ~
                   {ageMinOf(lastOi!.at)} min old).
                 </b>
               </>
@@ -1052,12 +1078,14 @@ export default function HomeClient({
             <div className="seg">
               <button
                 className={side === "long" ? "active" : ""}
+                aria-pressed={side === "long"}
                 onClick={() => setSide("long")}
               >
                 Long
               </button>
               <button
                 className={side === "short" ? "active" : ""}
+                aria-pressed={side === "short"}
                 onClick={() => setSide("short")}
               >
                 Short
@@ -1065,19 +1093,23 @@ export default function HomeClient({
             </div>
           </div>
           <div className="field">
-            <label>
+            <label htmlFor="calc-entry">
               Entry price (USD) — defaults to live SOL price
             </label>
             <input
+              id="calc-entry"
               type="number"
+              min="0"
+              step="any"
               value={entry}
               placeholder={spot != null ? fmtNum(spot, 2) : ""}
               onChange={(e) => setEntry(e.target.value)}
             />
           </div>
           <div className="field">
-            <label>Leverage: {lev}×</label>
+            <label htmlFor="calc-leverage">Leverage: {lev}×</label>
             <input
+              id="calc-leverage"
               type="range"
               min={1}
               max={50}
@@ -1086,9 +1118,12 @@ export default function HomeClient({
             />
           </div>
           <div className="field">
-            <label>Position size (USD)</label>
+            <label htmlFor="calc-size">Position size (USD)</label>
             <input
+              id="calc-size"
               type="number"
+              min="0"
+              step="any"
               value={size}
               onChange={(e) => setSize(e.target.value)}
             />
@@ -1206,9 +1241,12 @@ export default function HomeClient({
           is only used for a public RPC read.
         </p>
         <div className="field">
-          <label>Solana wallet address</label>
+          <label htmlFor="wallet-address">Solana wallet address</label>
           <input
+            id="wallet-address"
             type="text"
+            autoComplete="off"
+            spellCheck={false}
             value={wallet}
             placeholder="e.g. DSy9HciexPeNLtWEBGSm4pmocpbC6cGeqA5rff7Hf6E3"
             onChange={(e) => setWallet(e.target.value.trim())}
@@ -1224,18 +1262,23 @@ export default function HomeClient({
           >
             {walletLoading ? "Reading on-chain…" : "Check risk"}
           </button>
-          <button onClick={() => checkWallet(DEMO_WALLET)}>
+          <button onClick={() => checkWallet(DEMO_WALLET)} disabled={walletLoading}>
             Try a live example
           </button>
         </div>
-        {walletErr && <p className="err">{walletErr}</p>}
+        {walletErr && (
+          <p className="err" role="alert">
+            {walletErr}
+          </p>
+        )}
         {walletResult && (
           <>
             {walletResult.summary?.totalPositions === 0 ? (
               <p className="note" style={{ marginTop: 10 }}>
-                No open perp positions found for this address on Drift or
-                Velocity (sub-accounts 0–2). Either the wallet never traded
-                perps on these venues, or its positions are fully closed.
+                {walletResult.skippedUnknownMarket > 0 ||
+                walletResult.accounts?.some((a: AnyRec) => a.error)
+                  ? "No readable open perp positions were returned, but part of this wallet could not be decoded or priced — this is not proof that the wallet has no positions."
+                  : "No open perp positions found for this address on Drift or Velocity (sub-accounts 0–2). Either the wallet never traded perps on these venues, or its positions are fully closed."}
               </p>
             ) : (
               <>
@@ -1260,8 +1303,8 @@ export default function HomeClient({
                   </b>
                 </div>
                 <div className="kv">
-                  <span>Total notional</span>
-                  <b>{fmtUsd(walletResult.summary?.totalNotionalUsd, 2)}</b>
+                  <span>Live notional</span>
+                  <b>{fmtUsd(walletResult.summary?.liveNotionalUsd, 2)}</b>
                 </div>
                 <div className="kv">
                   <span>Net live P&amp;L</span>
@@ -1276,6 +1319,13 @@ export default function HomeClient({
                     {fmtUsd(walletResult.summary?.netLivePnlUsd, 2)}
                   </b>
                 </div>
+                {(walletResult.skippedUnknownMarket > 0 ||
+                  walletResult.accounts?.some((a: AnyRec) => a.error)) && (
+                  <p className="err" style={{ marginTop: 10 }}>
+                    Partial read: some positions/accounts could not be decoded
+                    or priced and are excluded below.
+                  </p>
+                )}
                 <div style={{ overflowX: "auto", marginTop: 10 }}>
                   <table>
                     <thead>
@@ -1453,7 +1503,7 @@ export default function HomeClient({
               {okx.length === 0 && (
                 <tr>
                   <td colSpan={6} style={{ color: "var(--muted)" }}>
-                    Loading venue data…
+                    {errors.some((e) => e.startsWith("venues:")) ? "Venue data unavailable." : "Loading venue data…"}
                   </td>
                 </tr>
               )}

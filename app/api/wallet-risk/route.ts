@@ -38,6 +38,7 @@ import {
   positionFacts,
   type PositionFacts,
 } from "@/lib/user";
+import { withTimeout } from "@/lib/timeout";
 
 const RPC = "https://api.mainnet-beta.solana.com";
 const VELOCITY_PROGRAM = "vELoC1audYbSYVRXn1vPaV8Axoa9oU6BYmNGZZBDZ1P";
@@ -95,8 +96,12 @@ export async function GET(req: Request) {
       ...velMarketAddrs,
       driftMarketAddr,
     ];
-    const slot = await conn.getSlot("confirmed");
-    const infos = await conn.getMultipleAccountsInfo(all, "confirmed");
+    const slot = await withTimeout(conn.getSlot("confirmed"), 8000, "Solana slot read");
+    const infos = await withTimeout(
+      conn.getMultipleAccountsInfo(all, "confirmed"),
+      10000,
+      "Solana account read"
+    );
 
     // Live Velocity markets: oracle price + max leverage per market.
     const velMarkets: {
@@ -179,8 +184,9 @@ export async function GET(req: Request) {
                 live: true,
               });
             } else {
-              // Frozen Drift: entry + size only, no live risk score.
-              if (!isFinite(driftFrozenPrice)) {
+              // Only Drift SOL-PERP (market 0) has a frozen reference price
+              // in this route. Never label or value another market as SOL.
+              if (p.marketIndex !== 0 || !isFinite(driftFrozenPrice)) {
                 skipped++;
                 continue;
               }
@@ -210,6 +216,8 @@ export async function GET(req: Request) {
       ? Math.max(...scored.map((p) => p.riskScore as number))
       : null;
     const totalNotional = positions.reduce((s, p) => s + p.notionalUsd, 0);
+    const liveNotional = live.reduce((s, p) => s + p.notionalUsd, 0);
+    const frozenNotional = totalNotional - liveNotional;
     const netPnl = live.reduce((s, p) => s + (p.pnlUsd ?? 0), 0);
 
     return NextResponse.json({
@@ -229,6 +237,8 @@ export async function GET(req: Request) {
         livePositions: live.length,
         frozenPositions: positions.length - live.length,
         totalNotionalUsd: totalNotional,
+        liveNotionalUsd: liveNotional,
+        frozenNotionalUsd: frozenNotional,
         netLivePnlUsd: netPnl,
         worstRiskScore: worst,
         worstBand:

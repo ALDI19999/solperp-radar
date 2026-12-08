@@ -5,6 +5,8 @@ perpetuals. Built during the Solana **Perps and Prediction Markets**
 hackathon (1–8 Dec 2026).
 
 **Live demo:** https://solperp-radar.vercel.app
+
+**Code:** https://github.com/ALDI19999/solperp-radar
 **Demo video (v3):** https://youtu.be/z4pPj6W2GvA8
 **Hackathon:** https://hackathons.solana.com/hackathons/perps-and-prediction-markets
 
@@ -12,7 +14,7 @@ hackathon (1–8 Dec 2026).
 
 ![Main dashboard](docs/screenshots/solperp-dashboard-main.png)
 
-*Main dashboard — live liquidation, margin, funding-rate and open-interest monitor for Solana perpetuals.*
+*Main dashboard (screenshot 7 Dec 2026; Jupiter/Pyth/Phoenix, Wallet Risk Check and Blink panels were added 8 Dec).*
 
 ![Decoded perp markets and risk calculator](docs/screenshots/solperp-dashboard-market.png)
 
@@ -64,7 +66,7 @@ only in its frozen on-chain state.
   on-chain mark premium ±0.10%, 24h liquidations $1.0M / $5.0M, a
   modelled liquidation cluster ≥ $250K within ±3% of spot, or on-chain
   AMM state older than ~5 minutes.
-- **Perp markets, live (CEX reference)**: SOL/BTC/ETH-PERP mark price,
+- **Perp markets, live (CEX reference)**: SOL/BTC/ETH-PERP last price,
   funding rate (per 8h + APR) and open interest from the OKX public API.
 - **Liquidation heatmap (model)**: estimated long/short liquidation
   pressure in 0.5% price bands ±10% around spot, from SOL-PERP open
@@ -99,9 +101,9 @@ only in its frozen on-chain state.
 The dashboard itself is read-only: no wallet connection, keys, signatures
 or mainnet transactions. The one explicit exception is the optional
 devnet Blink above, which requires a signed Memo transaction with faucet
-SOL. Auto-refreshes every 15s; every panel shows its source and fetch
-time, and a failed feed degrades to labelled "last good data" instead of
-invented numbers.
+SOL. Auto-refreshes every 15s; data panels name their sources and the
+time-sensitive panels show fetch/as-of times. A failed feed degrades to
+labelled "last good data" instead of invented numbers.
 
 ## Stack
 
@@ -114,7 +116,7 @@ touches a rate limit directly:
 | `/api/price` | Pyth SOL/USD push-feed account read on-chain via mainnet RPC + CoinGecko 24h stats + OKX ticker fallback |
 | `/api/onchain` | **Solana mainnet RPC — Velocity + Jupiter Perpetuals + Pyth push-oracle + Phoenix SOL/USDC book, decoded from raw bytes** |
 | `/api/drift` | OKX public REST (ticker, funding-rate, open-interest) — CEX reference |
-| `/api/venues` | OKX public REST + Liquid State free agent API |
+| `/api/venues` | OKX public REST + Liquid State free agent API + labelled last-good liquidation snapshot; OKX inverse-contract liquidation page is partial and converted as contracts × `ctVal` |
 | `/api/chain` | Solana public mainnet RPC |
 | `/api/wallet-risk` | Solana mainnet RPC — Drift + Velocity User PDAs decoded from raw bytes |
 | `/api/actions/alert` | Solana Action metadata + unsigned devnet Memo transaction builder |
@@ -192,22 +194,22 @@ Every on-chain claim above can be re-checked against Solana itself:
 | 24h liquidation totals | Liquid State free agent API; if the feed drops, the panel serves its last good reading with an explicit stale timestamp instead of going blank or inventing a number | ⚠️ Degraded live 8 Dec 2026: Liquid State stopped publishing `liq24h`, so the panel shows its last good reading with age + timestamp; degradation path implemented + labelled |
 | Liquidation heatmap | Model: OKX SOL-PERP open interest × an explicit leverage mix (5× 20%, 10× 30%, 20× 30%, 40× 15%, 100× 5%); if OI is unavailable the bands show shares only, and mid-session outages fall back to the last good OI with its age shown | ⚠️ Model — labelled as a model in the UI and here; no venue publishes true liquidation levels for free |
 | Funding rates | OKX public REST + independent Liquid State cross-check — the only two sources, named wherever their numbers appear | ✅ Live |
-| All eight API routes serve real data on the public deployment | `/api/price`, `/api/chain`, `/api/drift`, `/api/onchain`, `/api/venues`, `/api/wallet-risk`, `/api/actions/alert`, `/api/actions/alert/status` returned HTTP 200 at https://solperp-radar.vercel.app in the 8 Dec 2026 production check | ✅ Verified live 8 Dec 2026 |
+| All eight API routes serve real data on the public deployment | `/api/price`, `/api/chain`, `/api/drift`, `/api/onchain`, `/api/venues`, `/api/wallet-risk`, `/api/actions/alert`, `/api/actions/alert/status` returned HTTP 200 at https://solperp-radar.vercel.app in the 8 Dec 2026 production check (wallet-risk and alert-status require a valid address parameter) | ✅ Verified live 8 Dec 2026 |
 | A pasted wallet address returns its real perp positions + risk score — read-only | `GET /api/wallet-risk?address=…` derives Drift + Velocity User PDAs (sub-accounts 0–2) and decodes positions from raw bytes (layouts from the deployed IDLs: Drift User 4376, Velocity User 4496). Live demo wallet `DSy9HciexPeNLtWEBGSm4pmocpbC6cGeqA5rff7Hf6E3`: 3 live Velocity positions, worst risk 69/100 HIGH, notional $5,003, net P&L −$571 (slot 478,752,244, 8 Dec 2026). No wallet connect, no signing, no transaction | ✅ Verified live 8 Dec 2026 on the public deployment |
 | Jupiter Perpetuals (JLP) is a second live on-chain venue | Pool + 6 Custody accounts decoded from raw bytes (Carbon decoder 3.0.0 layouts); slot 478,753,724: JLP AUM **$579.5M**, SOL custody owned $284.5M / locked $20.7M (util 7.3%), long borrowed $15.3M, short OI $6.7M, borrow APR 12.3% (derived from jump-rate curve) | ✅ Verified live 8 Dec 2026 on the public deployment |
 | Pyth SOL/USD is read on-chain, not from Hermes | Push-feed PriceUpdateV2 account `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE` (PDA [shard 0, feed id], owner = receiver `rec5EKMGg…`); slot 478,753,724: Pyth **$59.139** vs CoinGecko spot $59.22 (**−0.14%**), vs Velocity SOL oracle $59.149 (**+0.02%**); publish_time 35s old | ✅ Verified live 8 Dec 2026 on the public deployment |
 | Phoenix SOL/USDC book is reported honestly, not as a live price | Canonical market `4DoNfFBf…` (highest sequence number of 13 SOL/USDC markets): best bid $52.49 / best ask $133.82, spread **87.3%**, mid 57.5% away from Pyth — status STALE_BOOK, venue-health signal only | ✅ Verified live 8 Dec 2026 (book really is dead; other 12 SOL/USDC markets empty or joke books) |
 | Liquidation-alert Blink records and reads back a subscription | Devnet Memo transaction `5VfESisNvRU4SNbz7PkNfkcJotwjdHEEgrpXGfTSkE37B9bcwmaMARMndsKhQm1zBKaLgqrzGSnpcqJKCdWXZLSm` (slot 530,649,011); production status endpoint returned “Alert subscription confirmed” for the $250,000 threshold on 8 Dec 2026. No push/email delivery is claimed | ✅ Verified live 8 Dec 2026 |
-| Decode offsets and liquidation formulas are correct | 56 unit tests (`npm test`) run against the same `lib/` functions the app imports — no test-only copies | ✅ 56/56 passing |
+| Decode offsets and liquidation formulas are correct | 58 unit tests (`npm test`) run against the same `lib/` functions the app imports — no test-only copies | ✅ 58/58 passing |
 | The demo video shows the real product | Video v3 recorded from the live dashboard incl. the on-chain panel: https://youtu.be/z4pPj6W2GvA8 | ✅ Live on YouTube |
 
 ## Tests
 
 ```bash
-npm test   # 56 unit tests, Node's built-in runner, no extra dependencies
+npm test   # 58 unit tests, Node's built-in runner, no extra dependencies
 ```
 
-**56/56 passing** (verified 8 Dec 2026). The suite covers the places
+**58/58 passing** (verified 8 Dec 2026). The suite covers the places
 where a silent error would become a wrong number on a judge's screen:
 the Velocity PerpMarket decode offsets (`tests/velocity.test.ts` builds
 a synthetic 1560-byte account byte-by-byte at the IDL offsets — name,
@@ -228,15 +230,19 @@ and jump-rate borrow APR), and the Phoenix book summary
 8 Dec 2026 book values), the liquidation-feed fallback chain
 (`tests/venues-fallback.test.ts` — stale snapshot retention when the
 live feed returns a null total), and the Blink alert memo/status logic
-(`tests/blink-alert.test.ts`).
+(`tests/blink-alert.test.ts`), and RPC timeout bounds
+(`tests/timeout.test.ts`).
 The production code and the tests import the same functions from
 `lib/velocity.ts`, `lib/liqmath.ts`, `lib/user.ts`, `lib/pyth.ts`,
 `lib/jupiter.ts` and `lib/phoenix.ts` — there is no test-only copy.
 
 ## Run locally
 
+Requires Node.js 22.6+ (the test suite uses Node's TypeScript stripping).
+
 ```bash
 npm install
+npm test
 npm run dev   # http://localhost:3000
 ```
 

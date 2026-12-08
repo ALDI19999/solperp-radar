@@ -59,31 +59,27 @@ export async function GET() {
         const t = ticker?.data?.[0];
         const f = fr?.data?.[0];
         const o = oi?.data?.[0];
-        const mark = t?.last != null ? Number(t.last) : null;
+        const last = t?.last != null ? Number(t.last) : null;
         const funding8h = f?.fundingRate != null ? Number(f.fundingRate) : null;
         markets.push({
           symbol,
           market: `${symbol}-PERP`,
           marketIndex: null,
-          markPrice: mark,
-          oraclePrice: null,
-          basisPct: null,
+          lastPrice: last,
           fundingRateHourlyPct:
             funding8h != null ? (funding8h * 100) / 8 : null,
           fundingAprPct: funding8h != null ? funding8h * 100 * 1095 : null,
-          openInterestLongUsd: null,
-          openInterestShortUsd: null,
           openInterestTotalUsd:
             o?.oiUsd != null
               ? Number(o.oiUsd)
-              : o?.oiCcy != null && mark != null
-                ? Number(o.oiCcy) * mark
+              : o?.oiCcy != null && last != null
+                ? Number(o.oiCcy) * last
                 : null,
           openInterestContracts: o?.oi != null ? Number(o.oi) : null,
           nextFundingTime: f?.fundingTime
             ? new Date(Number(f.fundingTime)).toISOString()
             : null,
-          volume24hUsd: t?.volCcy24h != null ? Number(t.volCcy24h) : null,
+          volume24hBase: t?.volCcy24h != null ? Number(t.volCcy24h) : null,
         });
       } catch (e) {
         markets.push({ symbol, market: `${symbol}-PERP`, error: String(e) });

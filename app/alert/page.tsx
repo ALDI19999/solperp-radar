@@ -60,7 +60,7 @@ export default function AlertPage() {
           </a>{" "}
           ·{" "}
           <a
-            href="https://github.com/aldyferdiansyah3-lang/solperp-radar"
+            href="https://github.com/ALDI19999/solperp-radar"
             style={{ color: "#4ade80" }}
           >
             Code on GitHub →

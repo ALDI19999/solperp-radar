@@ -84,9 +84,9 @@ export async function POST(req: Request): Promise<NextResponse> {
     type: "transaction",
     transaction: base64,
     message:
-      `Subscribed (devnet): watching ${wallet.slice(0, 4)}…${wallet.slice(-4)} — ` +
-      `alert when 24h liquidations exceed $${threshold.toLocaleString("en-US")}. ` +
-      `No funds move; the Memo transaction IS the subscription.`,
+      `Ready to record (devnet): watching ${wallet.slice(0, 4)}…${wallet.slice(-4)} ` +
+      `at a $${threshold.toLocaleString("en-US")} 24h-liquidation threshold. ` +
+      `Sign the Memo transaction to record it; no funds move and no push/email delivery is provided.`,
     links: {
       next: {
         type: "post",
