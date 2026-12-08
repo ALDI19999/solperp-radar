@@ -138,7 +138,7 @@ export function decodeDriftUser(
   return decodeUser(b, "drift", base58);
 }
 
-export type RiskBand = "OK" | "ELEVATED" | "HIGH" | "CRITICAL" | "UNKNOWN";
+export type RiskBand = "OK" | "ELEVATED" | "HIGH" | "CRITICAL" | "UNKNOWN" | "FROZEN";
 
 export interface PositionFacts {
   slot: number;

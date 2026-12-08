@@ -193,6 +193,13 @@ export async function GET(req: Request) {
               const facts = positionFacts(p, driftFrozenPrice, null);
               positions.push({
                 ...facts,
+                // Frozen venue: entry/size at the last recorded price
+                // only — never a live risk score or liquidation price.
+                riskScore: null,
+                riskBand: "FROZEN",
+                liqPrice: null,
+                liqDistancePct: null,
+                survivalLeverage: null,
                 venue,
                 market: "SOL-PERP (frozen)",
                 subAccountId: SUBACCOUNTS[k],

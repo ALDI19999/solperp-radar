@@ -8,6 +8,12 @@ import {
   liqPriceShort,
 } from "@/lib/liqmath";
 import { mergeVenuesPayload } from "@/lib/liquidation-fallback";
+import {
+  SAMPLE_WALLETS,
+  alertHandoffPath,
+  parseWalletParam,
+  shareableRiskPath,
+} from "@/lib/samples";
 
 type AnyRec = Record<string, any>;
 
@@ -40,9 +46,6 @@ const fmtCompact = (n: number | null | undefined) => {
 const timeOf = (iso?: string) =>
   iso ? new Date(iso).toLocaleTimeString("en-GB", { timeZone: "UTC" }) : "—";
 
-// A real wallet with live Velocity positions (verified on-chain 8 Dec
-// 2026: 3 open positions, 3 markets) — the "Try a live example" button.
-const DEMO_WALLET = "DSy9HciexPeNLtWEBGSm4pmocpbC6cGeqA5rff7Hf6E3";
 
 const pillCls = (band: string) =>
   band === "OK" ? "green" : band === "CRITICAL" ? "red" : "amber";
@@ -126,7 +129,7 @@ export default function HomeClient({
     const l = Number(q.get("lev"));
     if (l >= 1 && l <= 50) setLev(l);
     if (q.get("size")) setSize(q.get("size") as string);
-    const w = q.get("wallet");
+    const w = parseWalletParam(q);
     if (w) {
       setWallet(w);
       walletAutoRan.current = true;
@@ -466,6 +469,58 @@ export default function HomeClient({
         positions and how close each one is to liquidation.
       </div>
 
+      <details className="card" style={{ marginTop: 14 }}>
+        <summary style={{ cursor: "pointer", fontWeight: 600 }}>
+          On-Chain Proof &amp; Methodology — how every number is read
+        </summary>
+        <ul style={{ lineHeight: 1.7, margin: "10px 0 0", paddingLeft: 18 }}>
+          <li>
+            Mainnet slot{" "}
+            <b className="mono">{fmtNum(chain?.slot, 0)}</b> · on-chain panel
+            read at slot{" "}
+            <b className="mono">{fmtNum(onchain?.slot, 0)}</b> · Pyth SOL/USD{" "}
+            {pyth?.price != null ? fmtUsd(pyth.price, 2) : "—"} published{" "}
+            {pyth?.publishTime ? `${timeOf(pyth.publishTime)} UTC` : "—"} (
+            {pyth?.ageSec != null ? `${pyth.ageSec}s` : "—"} old), read from
+            Pyth&apos;s on-chain push-feed account.
+          </li>
+          <li>
+            Velocity PerpMarket accounts are decoded from raw mainnet bytes
+            with runtime validation: account length{" "}
+            <b>1,560 bytes</b>, market name at byte offset <b>424</b>,
+            market index sanity-checked before display. No indexer, no
+            venue API.
+          </li>
+          <li>
+            Jupiter Perpetuals: JLP pool + 6 Custody accounts decoded
+            on-chain. Guardrail: a custody whose oracle is stale is{" "}
+            <b>excluded from USD valuation</b> — the stale price is never
+            used.
+          </li>
+          <li>
+            Drift v2 is frozen: AMM state last updated at slot{" "}
+            <b className="mono">
+              {fmtNum(onchain?.driftLegacy?.lastUpdateSlot, 0)}
+            </b>
+            , last recorded SOL oracle{" "}
+            {fmtUsd(onchain?.driftLegacy?.oraclePriceLastRecorded, 2)}.
+            Frozen positions are shown without a risk score.
+          </li>
+          <li>
+            OKX partial liquidations: USD = contracts × ctVal × ctMult
+            (inverse-contract conversion), labelled partial — never a
+            global total. Liquid State 24h liquidations are shown as
+            historical context with a stale-age badge whenever the feed
+            stops publishing.
+          </li>
+          <li>
+            Read-only &amp; non-custodial: no wallet connection, no signing,
+            no funds. The only transaction anywhere is the optional devnet
+            Memo Blink subscription.
+          </li>
+        </ul>
+      </details>
+
       <div style={{ height: 14 }} />
 
       <div className="grid cols-3">
@@ -549,59 +604,110 @@ export default function HomeClient({
 
         <div className="card">
           <h2>
-            24h liquidations <span className="sub">Liquid State</span>
+            Liquidations — live partial{" "}
+            <span className="sub">OKX inverse contracts</span>
           </h2>
           {(() => {
-            const liq = venues?.liquidState?.liquidations24h;
-            if (!liq)
+            const okx = venues?.okxLiquidationsPartial;
+            if (!okx)
               return (
                 <p className="note">
-                  Liquidation feed unavailable right now, and no earlier
-                  reading is cached yet. This panel recovers on its own when
-                  the feed returns — nothing here is estimated in the
-                  meantime.
+                  Live OKX liquidation page unavailable right now — nothing
+                  here is estimated in the meantime.
                 </p>
               );
             return (
               <>
-                <div className="big-num">{fmtCompact(liq.totalUsd)}</div>
-                <div className="price-sub">total liquidated across the venues Liquid State tracks, 24h</div>
-                <div className="kv" style={{ marginTop: 8 }}>
-                  <span>Longs liquidated</span>
-                  <b>{liq.longPct != null ? `${liq.longPct}%` : "—"}</b>
+                <div className="big-num">{fmtCompact(okx.totalUsd)}</div>
+                <div className="price-sub">
+                  recent filled OKX liquidation orders (partial page, not a
+                  24h or global total)
                 </div>
-                <div className="kv">
-                  <span>Shorts liquidated</span>
-                  <b>{liq.longPct != null ? `${100 - liq.longPct}%` : "—"}</b>
-                </div>
-                <div className="kv">
-                  <span>Most liquidations</span>
-                  <b>{liq.topAsset ?? "—"}</b>
-                </div>
-                <div className="kv">
-                  <span>Market regime</span>
-                  <b>{venues?.liquidState?.regime ?? "—"}</b>
-                </div>
+                {["SOL", "BTC", "ETH"].map((a) => (
+                  <div className="kv" key={a} style={{ marginTop: 4 }}>
+                    <span>{a}</span>
+                    <b>
+                      {fmtCompact(okx.perAsset?.[a]?.totalUsd)} ·{" "}
+                      {okx.perAsset?.[a]?.ordersCount ?? "—"} orders
+                    </b>
+                  </div>
+                ))}
               </>
             );
           })()}
-          {venues?.liquidState?.stale && (
-            <p className="err" style={{ marginTop: 8 }}>
-              Liquid State liquidation feed is unavailable — showing its last good
-              reading from {timeOf(venues.liquidState.lastGoodAt)} UTC (~
-              {lsAgeMin} min old). These are the feed&apos;s own last real
-              values, never extrapolated.
-            </p>
-          )}
           <div className="src">
-            Source: liquidstate.tech free agent API
-            {venues?.liquidState?.stale
-              ? ` · liquidation reading as of ${timeOf(venues.liquidState.liquidationAsOf ?? venues.liquidState.lastGoodAt)} UTC`
-              : venues?.liquidState?.asOf
-                ? ` · as of ${timeOf(venues.liquidState.asOf)} UTC`
-                : ""}
-            . Totals across tracked venues.
+            Source: OKX public liquidation-orders · USD = contracts × ctVal
+            × ctMult · as of{" "}
+            {venues?.okxLiquidationsPartial?.asOf
+              ? `${timeOf(venues.okxLiquidationsPartial.asOf)} UTC`
+              : "—"}
+            . Partial coverage, labelled as such.
           </div>
+        </div>
+      </div>
+
+      <div style={{ height: 14 }} />
+
+      <div className="card">
+        <h2>
+          24h liquidations — historical context{" "}
+          <span className="sub">Liquid State</span>
+          {venues?.liquidState?.stale && (
+            <span className="badge warn" style={{ marginLeft: 8 }}>
+              STALE · ~{lsAgeMin} min old
+            </span>
+          )}
+        </h2>
+        {(() => {
+          const liq = venues?.liquidState?.liquidations24h;
+          if (!liq)
+            return (
+              <p className="note">
+                Liquidation feed unavailable right now, and no earlier
+                reading is cached yet. This panel recovers on its own when
+                the feed returns — nothing here is estimated in the
+                meantime.
+              </p>
+            );
+          return (
+            <>
+              <div className="big-num">{fmtCompact(liq.totalUsd)}</div>
+              <div className="price-sub">total liquidated across the venues Liquid State tracks, 24h</div>
+              <div className="kv" style={{ marginTop: 8 }}>
+                <span>Longs liquidated</span>
+                <b>{liq.longPct != null ? `${liq.longPct}%` : "—"}</b>
+              </div>
+              <div className="kv">
+                <span>Shorts liquidated</span>
+                <b>{liq.longPct != null ? `${100 - liq.longPct}%` : "—"}</b>
+              </div>
+              <div className="kv">
+                <span>Most liquidations</span>
+                <b>{liq.topAsset ?? "—"}</b>
+              </div>
+              <div className="kv">
+                <span>Market regime</span>
+                <b>{venues?.liquidState?.regime ?? "—"}</b>
+              </div>
+            </>
+          );
+        })()}
+        {venues?.liquidState?.stale && (
+          <p className="err" style={{ marginTop: 8 }}>
+            Liquid State liquidation feed is unavailable — showing its last good
+            reading from {timeOf(venues.liquidState.lastGoodAt)} UTC (~
+            {lsAgeMin} min old). These are the feed&apos;s own last real
+            values, never extrapolated.
+          </p>
+        )}
+        <div className="src">
+          Source: liquidstate.tech free agent API
+          {venues?.liquidState?.stale
+            ? ` · liquidation reading as of ${timeOf(venues.liquidState.liquidationAsOf ?? venues.liquidState.lastGoodAt)} UTC`
+            : venues?.liquidState?.asOf
+              ? ` · as of ${timeOf(venues.liquidState.asOf)} UTC`
+              : ""}
+          . Totals across tracked venues.
         </div>
       </div>
 
@@ -875,11 +981,11 @@ export default function HomeClient({
         </div>
         {phoenix && (
           <p className="note" style={{ marginTop: 8 }}>
-            Venue health: <b>Phoenix</b> (on-chain CLOB, hackathon judge)
-            SOL/USDC book is{" "}
+            <b>Phoenix — Venue Liquidity &amp; Spread Health Monitor</b>{" "}
+            (on-chain CLOB): SOL/USDC book status{" "}
             <b>
               {phoenix.status === "STALE_BOOK"
-                ? "effectively dead"
+                ? "stale book (no fresh two-sided liquidity)"
                 : phoenix.status ?? "—"}
             </b>{" "}
             — best bid {fmtUsd(phoenix.bestBid, 2)} / best ask{" "}
@@ -1262,9 +1368,16 @@ export default function HomeClient({
           >
             {walletLoading ? "Reading on-chain…" : "Check risk"}
           </button>
-          <button onClick={() => checkWallet(DEMO_WALLET)} disabled={walletLoading}>
-            Try a live example
-          </button>
+          {SAMPLE_WALLETS.map((s) => (
+            <button
+              key={s.id}
+              onClick={() => checkWallet(s.address)}
+              disabled={walletLoading}
+              title={s.address}
+            >
+              {s.label}
+            </button>
+          ))}
         </div>
         {walletErr && (
           <p className="err" role="alert">
@@ -1421,10 +1534,26 @@ export default function HomeClient({
                     {copied === "wallet-summary" ? "Copied" : "Copy risk summary"}
                   </button>
                   <button
-                    onClick={() => copyText(window.location.href, "wallet-link")}
+                    onClick={() =>
+                      copyText(
+                        `${window.location.origin}${shareableRiskPath(walletResult.address)}`,
+                        "wallet-link"
+                      )
+                    }
                   >
-                    {copied === "wallet-link" ? "Copied" : "Copy shareable link"}
+                    {copied === "wallet-link"
+                      ? "Copied"
+                      : "Copy Shareable Risk Link"}
                   </button>
+                  <a
+                    className="btn-link"
+                    href={alertHandoffPath(
+                      walletResult.address,
+                      walletResult.summary?.worstRiskScore ?? null
+                    )}
+                  >
+                    Set Liquidation Alert Blink →
+                  </a>
                 </div>
               </>
             )}
@@ -1537,7 +1666,8 @@ export default function HomeClient({
           Jupiter Perpetuals JLP pool + Custody accounts decoded from raw
           bytes (Carbon decoder 3.0.0 layouts; borrow APR derived from the
           on-chain jump-rate curve + utilization). Phoenix SOL/USDC book
-          read via the Phoenix SDK — its book is effectively dead (87%
+          read via the Phoenix SDK as a venue liquidity &amp; spread
+          health monitor — its book is stale (87%
           spread on 8 Dec 2026) and is shown only as a venue-health signal.
           Implied funding
           APR in that panel is an estimate derived from the on-chain

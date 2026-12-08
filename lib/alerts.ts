@@ -231,3 +231,13 @@ export function alertStatusMetadata(sub: AlertSubscription | null, address: stri
     },
   };
 }
+
+/** Solana Actions response headers (Phantom/Solflare Blink unfurl). */
+export const ACTION_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers":
+    "Content-Type, Authorization, Content-Encoding, Accept-Encoding, X-Accept-Action-Version, X-Accept-Blockchain-Ids",
+  "X-Action-Version": "2.4",
+  "X-Blockchain-Ids": "devnet",
+};

@@ -144,3 +144,5 @@ footer p { margin: 4px 0; }
 .pill.green { background: #052e16; color: var(--green); }
 .pill.red { background: #450a0a; color: var(--red); }
 .pill.amber { background: #451a03; color: var(--amber); }
+
+.btn-link { display: inline-flex; align-items: center; padding: 6px 12px; border: 1px solid var(--accent-2); border-radius: 8px; color: var(--accent-2); text-decoration: none; font-size: 14px; }

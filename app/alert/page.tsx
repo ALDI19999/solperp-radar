@@ -20,7 +20,21 @@ export const metadata: Metadata = {
   },
 };
 
-export default function AlertPage() {
+export default async function AlertPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ wallet?: string; threshold?: string }>;
+}) {
+  const sp = await searchParams;
+  const wallet =
+    sp.wallet && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(sp.wallet)
+      ? sp.wallet
+      : null;
+  const threshold = ["100000", "250000", "500000", "1000000"].includes(
+    sp.threshold ?? ""
+  )
+    ? sp.threshold
+    : null;
   return (
     <main
       style={{
@@ -66,6 +80,31 @@ export default function AlertPage() {
             Code on GitHub →
           </a>
         </p>
+        {wallet && (
+          <p
+            style={{
+              lineHeight: 1.6,
+              border: "1px solid #1e3a2f",
+              borderRadius: 10,
+              padding: "12px 16px",
+            }}
+          >
+            Handoff from Wallet Risk Check: watch wallet{" "}
+            <code style={{ wordBreak: "break-all" }}>{wallet}</code>
+            {threshold
+              ? ` at a $${Number(threshold).toLocaleString("en-US")} 24h-liquidation threshold`
+              : ""}
+            . Open this page in a Blink wallet (Phantom/Solflare) and
+            subscribe — the values are pre-filled in the action link:{" "}
+            <code style={{ wordBreak: "break-all" }}>
+              https://solperp-radar.vercel.app/api/actions/alert?wallet=
+              {wallet}
+              {threshold ? `&threshold=${threshold}` : ""}
+            </code>
+            . Devnet Memo only: no funds move, and there is no push/email
+            delivery — the on-chain record is the subscription.
+          </p>
+        )}
         <p style={{ color: "#9fb0c9", fontSize: 14, lineHeight: 1.6 }}>
           Blink endpoint:{" "}
           <code>https://solperp-radar.vercel.app/api/actions/alert</code>

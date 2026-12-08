@@ -5,6 +5,7 @@
 import { NextResponse } from "next/server";
 import { Connection } from "@solana/web3.js";
 import {
+  ACTION_HEADERS,
   alertActionMetadata,
   buildAlertTransaction,
   isValidPubkey,
@@ -15,14 +16,6 @@ import { withDevnetRpc } from "@/lib/devnet-rpc";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const ACTION_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers":
-    "Content-Type, Authorization, Content-Encoding, Accept-Encoding, X-Accept-Action-Version, X-Accept-Blockchain-Ids",
-  "X-Action-Version": "2.4",
-  "X-Blockchain-Ids": "devnet",
-};
 
 function actionJson(body: unknown, status = 200): NextResponse {
   return NextResponse.json(body, { status, headers: ACTION_HEADERS });

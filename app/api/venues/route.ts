@@ -223,7 +223,7 @@ const OKX_LIQ = [
   { symbol: "ETH", uly: "ETH-USD", instId: "ETH-USD-SWAP" },
 ];
 
-// Second liquidation source: OKX public liquidation-orders. Sums contracts × ctVal
+// Second liquidation source: OKX public liquidation-orders. Sums contracts × ctVal × ctMult
 // over the single page of recent filled orders per asset. OKX failures
 // never block the Liquid State leg — they surface as
 // okxLiquidationsError and the field is omitted.
@@ -288,7 +288,7 @@ async function getOkxLiquidations(): Promise<{
     asOf: new Date().toISOString(),
     venue: "OKX",
     coverage:
-      "OKX only — partial coverage (single page of recent filled inverse-contract orders per asset; USD = contracts × ctVal; not a complete 24h or global total)",
+      "OKX only — partial coverage (single page of recent filled inverse-contract orders per asset; USD = contracts × ctVal × ctMult; not a complete 24h or global total)",
   };
   okxLiqCache = { at: Date.now(), data };
   return { data };

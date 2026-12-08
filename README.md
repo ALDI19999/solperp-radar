@@ -10,6 +10,15 @@ hackathon (1–8 Dec 2026).
 **Demo video (v3):** https://youtu.be/3Tdowkgy_sE
 **Hackathon:** https://hackathons.solana.com/hackathons/perps-and-prediction-markets
 
+## 60-Second Judge Verification Path
+
+| Step | What to verify | Direct link |
+|---|---|---|
+| 1 | Live dashboard + expandable On-Chain Proof & Methodology strip (mainnet slot, Velocity 1,560-byte PerpMarket decode, Jupiter stale-oracle guardrail) | https://solperp-radar.vercel.app |
+| 2 | 1-Click Mainnet Wallet Risk Check — real Velocity positions decoded from raw bytes, zero signing; shareable via `?wallet=` | https://solperp-radar.vercel.app/?wallet=DSy9HciexPeNLtWEBGSm4pmocpbC6cGeqA5rff7Hf6E3 |
+| 3 | Devnet Blink liquidation alert + on-chain Memo status read-back (no funds move, no push/email delivery claimed) | https://solperp-radar.vercel.app/alert |
+| 4 | Methodology honesty: live mainnet data vs frozen Drift v2 (slot 410,366,402, no risk score) vs stale-labelled Liquid State history; read-only & non-custodial throughout | This README, "Methodology" + proof strip on the dashboard |
+
 ## Dashboard screenshots
 
 ![Main dashboard](docs/screenshots/solperp-dashboard-main.png)
@@ -200,16 +209,16 @@ Every on-chain claim above can be re-checked against Solana itself:
 | Pyth SOL/USD is read on-chain, not from Hermes | Push-feed PriceUpdateV2 account `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE` (PDA [shard 0, feed id], owner = receiver `rec5EKMGg…`); slot 478,753,724: Pyth **$59.139** vs CoinGecko spot $59.22 (**−0.14%**), vs Velocity SOL oracle $59.149 (**+0.02%**); publish_time 35s old | ✅ Verified live 8 Dec 2026 on the public deployment |
 | Phoenix SOL/USDC book is reported honestly, not as a live price | Canonical market `4DoNfFBf…` (highest sequence number of 13 SOL/USDC markets): best bid $52.49 / best ask $133.82, spread **87.3%**, mid 57.5% away from Pyth — status STALE_BOOK, venue-health signal only | ✅ Verified live 8 Dec 2026 (book really is dead; other 12 SOL/USDC markets empty or joke books) |
 | Liquidation-alert Blink records and reads back a subscription | Devnet Memo transaction `5VfESisNvRU4SNbz7PkNfkcJotwjdHEEgrpXGfTSkE37B9bcwmaMARMndsKhQm1zBKaLgqrzGSnpcqJKCdWXZLSm` (slot 530,649,011); production status endpoint returned “Alert subscription confirmed” for the $250,000 threshold on 8 Dec 2026. No push/email delivery is claimed | ✅ Verified live 8 Dec 2026 |
-| Decode offsets and liquidation formulas are correct | 59 unit tests (`npm test`) run against the same `lib/` functions the app imports — no test-only copies | ✅ 59/59 passing |
+| Decode offsets and liquidation formulas are correct | 67 unit tests (`npm test`) run against the same `lib/` functions the app imports — no test-only copies | ✅ 67/67 passing |
 | The demo video shows the real product | Video v3 recorded from the live dashboard incl. the on-chain panel: https://youtu.be/3Tdowkgy_sE | ✅ Live on YouTube |
 
 ## Tests
 
 ```bash
-npm test   # 59 unit tests, Node's built-in runner, no extra dependencies
+npm test   # 67 unit tests, Node's built-in runner, no extra dependencies
 ```
 
-**59/59 passing** (verified 8 Dec 2026). The suite covers the places
+**67/67 passing** (verified 8 Dec 2026). The suite covers the places
 where a silent error would become a wrong number on a judge's screen:
 the Velocity PerpMarket decode offsets (`tests/velocity.test.ts` builds
 a synthetic 1560-byte account byte-by-byte at the IDL offsets — name,
