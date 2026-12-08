@@ -1,8 +1,15 @@
 # SolPerp Radar — Solana Perps Risk Radar
 
-Live liquidation, margin, funding-rate and open-interest monitor for Solana
-perpetuals. Built during the Solana **Perps and Prediction Markets**
+**Non-custodial Solana Perps intelligence + Blink execution-trigger layer.**
+Zero custody — no funds held, no smart-contract drain risk; transparent
+on-chain verification of every number; instant on-chain action via Solana
+Blink. Live liquidation, margin, funding-rate and open-interest monitor for
+Solana perpetuals. Built during the Solana **Perps and Prediction Markets**
 hackathon (1–8 Dec 2026).
+
+**Verified Mainnet Human Tx:** _pending the builder's own mainnet Memo
+signature — filled only with a verified signature + explorer read-back._
+**Devnet Test Tx:** [`5VfESisNvRU4SNbz7PkNfkcJotwjdHEEgrpXGfTSkE37B9bcwmaMARMndsKhQm1zBKaLgqrzGSnpcqJKCdWXZLSm`](https://explorer.solana.com/tx/5VfESisNvRU4SNbz7PkNfkcJotwjdHEEgrpXGfTSkE37B9bcwmaMARMndsKhQm1zBKaLgqrzGSnpcqJKCdWXZLSm?cluster=devnet) (slot 530,649,011)
 
 **Live demo:** https://solperp-radar.vercel.app
 
