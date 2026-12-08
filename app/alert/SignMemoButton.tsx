@@ -126,6 +126,14 @@ export default function SignMemoButton({
         );
       }
       if (!sig) throw new Error("Signature tidak ditemukan dari wallet");
+      if (sig.length > 100) {
+        // Some wallets return the raw signed tx instead of a signature.
+        const st = await fetch(
+          `/api/actions/alert/status?address=${encodeURIComponent(account)}`
+        ).then((r) => r.json()).catch(() => null);
+        const m = String(st?.description ?? "").match(/tx ([1-9A-HJ-NP-Za-km-z]{80,96})/);
+        if (m) sig = m[1];
+      }
       setSignature(sig);
       setStatus(
         `Memo recorded on ${cluster}. Signature below — verify it on the explorer, then use “Check a subscription” with your signer address.`
@@ -256,7 +264,7 @@ export default function SignMemoButton({
           </a>
         </p>
       )}
-      {signature && (
+      {signature && signature.length >= 80 && signature.length <= 96 && (
         <p style={{ lineHeight: 1.6 }}>
           Signature:{" "}
           <code style={{ wordBreak: "break-all" }}>{signature}</code>
