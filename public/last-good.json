@@ -1,47 +1,47 @@
 {
-  "fetchedAt": "2026-12-23T00:48:41.193Z",
+  "fetchedAt": "2026-12-23T06:39:39.324Z",
   "source": "https://www.liquidstate.tech/api/agent/market-state",
   "data": {
-    "as_of": "2026-12-23T00:48:41.139Z",
+    "as_of": "2026-12-23T06:39:39.254Z",
     "source": "Liquid State (liquidstate.tech)",
-    "citation": "Liquid State, liquidstate.tech/data, as of 2026-12-23T00:48:41.139Z. Information only, not financial advice.",
+    "citation": "Liquid State, liquidstate.tech/data, as of 2026-12-23T06:39:39.254Z. Information only, not financial advice.",
     "notice": "Information only, not financial advice.",
     "assets": [
       {
         "symbol": "BTC",
         "available": true,
-        "lastPrice": 47551.3,
+        "lastPrice": 47121.3,
         "fundingRatePct": 0.01,
         "nextFundingTime": 1798041600000,
-        "openInterestUsd": 1482432928.4803565,
-        "longAccountPct": 67.2,
+        "openInterestUsd": 1494923770.5936663,
+        "longAccountPct": 69.8,
         "source": "OKX public API"
       },
       {
         "symbol": "ETH",
         "available": true,
-        "lastPrice": 1531.46,
-        "fundingRatePct": 0.01,
+        "lastPrice": 1519.39,
+        "fundingRatePct": 0.0037949828677499996,
         "nextFundingTime": 1798041600000,
-        "openInterestUsd": 988865985.6920023,
-        "longAccountPct": 69.6,
+        "openInterestUsd": 1000063147.8795322,
+        "longAccountPct": 72.8,
         "source": "OKX public API"
       },
       {
         "symbol": "SOL",
         "available": true,
-        "lastPrice": 59.57,
+        "lastPrice": 58.45,
         "fundingRatePct": 0.01,
         "nextFundingTime": 1798041600000,
-        "openInterestUsd": 164966304.8409001,
-        "longAccountPct": 75.9,
+        "openInterestUsd": 170175064.9550001,
+        "longAccountPct": 78.7,
         "source": "OKX public API"
       }
     ],
     "liq24h": {
       "available": true,
-      "totalNotional": 5420738,
-      "longPct": 54,
+      "totalNotional": 3284913,
+      "longPct": 38,
       "topAsset": "BTC"
     },
     "regime": {
