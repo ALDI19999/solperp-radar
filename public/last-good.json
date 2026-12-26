@@ -1,47 +1,47 @@
 {
-  "fetchedAt": "2026-12-26T16:37:00.359Z",
+  "fetchedAt": "2026-12-26T20:27:29.465Z",
   "source": "https://www.liquidstate.tech/api/agent/market-state",
   "data": {
-    "as_of": "2026-12-26T16:37:00.069Z",
+    "as_of": "2026-12-26T20:24:19.678Z",
     "source": "Liquid State (liquidstate.tech)",
-    "citation": "Liquid State, liquidstate.tech/data, as of 2026-12-26T16:37:00.069Z. Information only, not financial advice.",
+    "citation": "Liquid State, liquidstate.tech/data, as of 2026-12-26T20:24:19.678Z. Information only, not financial advice.",
     "notice": "Information only, not financial advice.",
     "assets": [
       {
         "symbol": "BTC",
         "available": true,
-        "lastPrice": 49316.3,
-        "fundingRatePct": 0.0010753402266,
+        "lastPrice": 49370.2,
+        "fundingRatePct": 0.00040255732672,
         "nextFundingTime": 1798358400000,
-        "openInterestUsd": 1726504892.1817272,
-        "longAccountPct": 60.3,
+        "openInterestUsd": 1720903109.2495072,
+        "longAccountPct": 60.5,
         "source": "OKX public API"
       },
       {
         "symbol": "ETH",
         "available": true,
-        "lastPrice": 1574.27,
-        "fundingRatePct": -0.00067191460219,
+        "lastPrice": 1576.28,
+        "fundingRatePct": 0.00109225484965,
         "nextFundingTime": 1798358400000,
-        "openInterestUsd": 1081403494.4177914,
+        "openInterestUsd": 1076667082.4099417,
         "longAccountPct": 67.1,
         "source": "OKX public API"
       },
       {
         "symbol": "SOL",
         "available": true,
-        "lastPrice": 60.05,
-        "fundingRatePct": -0.006941296389390001,
+        "lastPrice": 60.13,
+        "fundingRatePct": -0.00721507085537,
         "nextFundingTime": 1798358400000,
-        "openInterestUsd": 172186648.82280016,
-        "longAccountPct": 75,
+        "openInterestUsd": 172098078.13800016,
+        "longAccountPct": 75.3,
         "source": "OKX public API"
       }
     ],
     "liq24h": {
       "available": true,
-      "totalNotional": 1456358,
-      "longPct": 62,
+      "totalNotional": 1876981,
+      "longPct": 75,
       "topAsset": "BTC"
     },
     "regime": {
