@@ -1,48 +1,48 @@
 {
-  "fetchedAt": "2026-12-29T17:55:48.816Z",
+  "fetchedAt": "2026-12-29T23:13:10.468Z",
   "source": "https://www.liquidstate.tech/api/agent/market-state",
   "data": {
-    "as_of": "2026-12-29T17:55:48.752Z",
+    "as_of": "2026-12-29T23:13:10.368Z",
     "source": "Liquid State (liquidstate.tech)",
-    "citation": "Liquid State, liquidstate.tech/data, as of 2026-12-29T17:55:48.752Z. Information only, not financial advice.",
+    "citation": "Liquid State, liquidstate.tech/data, as of 2026-12-29T23:13:10.368Z. Information only, not financial advice.",
     "notice": "Information only, not financial advice.",
     "assets": [
       {
         "symbol": "BTC",
         "available": true,
-        "lastPrice": 48067.2,
-        "fundingRatePct": 0.00857308181743,
+        "lastPrice": 48120.2,
+        "fundingRatePct": 0.00750054455002,
         "nextFundingTime": 1798617600000,
-        "openInterestUsd": 1637669796.285867,
-        "longAccountPct": 66.1,
+        "openInterestUsd": 1630376665.0412872,
+        "longAccountPct": 67.1,
         "source": "OKX public API"
       },
       {
         "symbol": "ETH",
         "available": true,
-        "lastPrice": 1535.01,
-        "fundingRatePct": 0.006148023904669999,
+        "lastPrice": 1537.33,
+        "fundingRatePct": 0.00679673699803,
         "nextFundingTime": 1798617600000,
-        "openInterestUsd": 1051979672.5560127,
-        "longAccountPct": 73,
+        "openInterestUsd": 1050257926.9507525,
+        "longAccountPct": 74.6,
         "source": "OKX public API"
       },
       {
         "symbol": "SOL",
         "available": true,
-        "lastPrice": 59.21,
+        "lastPrice": 59.4,
         "fundingRatePct": 0.01,
         "nextFundingTime": 1798617600000,
-        "openInterestUsd": 165251067.25680012,
-        "longAccountPct": 75.4,
+        "openInterestUsd": 165862775.0340001,
+        "longAccountPct": 75.6,
         "source": "OKX public API"
       }
     ],
     "liq24h": {
       "available": true,
-      "totalNotional": 2533436,
-      "longPct": 63,
-      "topAsset": "ZEC"
+      "totalNotional": 3498616,
+      "longPct": 45,
+      "topAsset": "BTC"
     },
     "regime": {
       "label": "Neutral",
