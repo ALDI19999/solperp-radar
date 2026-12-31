@@ -1,48 +1,48 @@
 {
-  "fetchedAt": "2026-12-31T06:00:37.353Z",
+  "fetchedAt": "2026-12-31T14:22:32.305Z",
   "source": "https://www.liquidstate.tech/api/agent/market-state",
   "data": {
-    "as_of": "2026-12-31T06:00:37.281Z",
+    "as_of": "2026-12-31T14:22:32.202Z",
     "source": "Liquid State (liquidstate.tech)",
-    "citation": "Liquid State, liquidstate.tech/data, as of 2026-12-31T06:00:37.281Z. Information only, not financial advice.",
+    "citation": "Liquid State, liquidstate.tech/data, as of 2026-12-31T14:22:32.202Z. Information only, not financial advice.",
     "notice": "Information only, not financial advice.",
     "assets": [
       {
         "symbol": "BTC",
         "available": true,
-        "lastPrice": 51379,
-        "fundingRatePct": 0.00402901773401,
-        "nextFundingTime": 1798732800000,
-        "openInterestUsd": 1802530510.629906,
-        "longAccountPct": 59.3,
+        "lastPrice": 50847.4,
+        "fundingRatePct": 0.01,
+        "nextFundingTime": 1798761600000,
+        "openInterestUsd": 1808896926.4717066,
+        "longAccountPct": 58.7,
         "source": "OKX public API"
       },
       {
         "symbol": "ETH",
         "available": true,
-        "lastPrice": 1653.81,
-        "fundingRatePct": 0.00424031948141,
-        "nextFundingTime": 1798732800000,
-        "openInterestUsd": 1170152039.022722,
-        "longAccountPct": 62.1,
+        "lastPrice": 1640.84,
+        "fundingRatePct": 0.00424509325179,
+        "nextFundingTime": 1798761600000,
+        "openInterestUsd": 1155581366.6530027,
+        "longAccountPct": 62.4,
         "source": "OKX public API"
       },
       {
         "symbol": "SOL",
         "available": true,
-        "lastPrice": 61.32,
+        "lastPrice": 62.56,
         "fundingRatePct": 0.01,
-        "nextFundingTime": 1798732800000,
-        "openInterestUsd": 182903056.3829001,
-        "longAccountPct": 76.6,
+        "nextFundingTime": 1798761600000,
+        "openInterestUsd": 190797893.432,
+        "longAccountPct": 74.4,
         "source": "OKX public API"
       }
     ],
     "liq24h": {
       "available": true,
-      "totalNotional": 2171463,
-      "longPct": 47,
-      "topAsset": "BTC"
+      "totalNotional": 2924823,
+      "longPct": 41,
+      "topAsset": "XAU"
     },
     "regime": {
       "label": "Neutral",
